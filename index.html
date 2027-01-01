@@ -247,7 +247,7 @@
       const INTENSITY_LEVELS = ['منخفضة', 'متوسطة', 'عالية', 'قصوى'];
       const MATCH_STATUSES = ['مجدولة', 'جارية', 'منتهية', 'مؤجلة', 'ملغاة'];
       const INCOME_CATS = ['اشتراكات شهرية', 'رسوم تسجيل وتأمين', 'رعاية ودعم', 'إعانات رسمية', 'تذاكر/مباريات', 'إيراد أخرى'];
-      const EXPENSE_CATS = ['رواتب المدربين والطاقم', 'كراء الملاعب', 'معدات وأقمصة', 'تنقل ومباريات', 'تحكيم وتنظيم', 'طبي وإسعافات', 'تأمينات ووثائق', 'مصروف أخرى'];
+      const EXPENSE_CATS = ['رواتب المدربين والطاقم', 'كراء الملاعب', 'معدات وأقمصة', 'تنقل ومباريات', 'تحكيم وتنظيم', 'طبي وإسعافات', 'تأمينات ووثائق', 'تسوية اشتراك', 'مصروف أخرى'];
 
       const EVAL_CRITERIA = [
         { key: 'technical', label: 'التقني', desc: 'التحكم، التمرير، المراوغة والتسديد' },
@@ -2263,6 +2263,7 @@
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="text-xs text-[var(--muted-foreground)]">مصاريف ${monthLabel(m)}</div><div class="text-2xl font-bold num mt-1 text-[var(--error)]">${fmtMoney(mExp)}</div></div>
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="text-xs text-[var(--muted-foreground)]">صافي ${monthLabel(m)}</div><div class="text-2xl font-bold num mt-1">${fmtMoney(mInc - mExp)}</div></div>
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="text-xs text-[var(--muted-foreground)]">واجبات الاشتراك</div><div class="text-xl font-bold num mt-1">${fmtMoney(monthDue)}</div></div>
+              <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="text-xs text-[var(--muted-foreground)]">المحصل من الاشتراكات</div><div class="text-xl font-bold num mt-1 text-[var(--success)]">${fmtMoney(monthPaid)}</div></div>
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="text-xs text-[var(--muted-foreground)]">المتبقي على اللاعبين</div><div class="text-xl font-bold num mt-1 text-[var(--error)]">${fmtMoney(monthOutstanding)}</div></div>
             </div>
             <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-3.5 flex flex-wrap items-center justify-between gap-2">
@@ -3559,9 +3560,13 @@
               const fd = new FormData(document.getElementById('se-f'));
               if (!state.data.subscriptions[monthKey]) state.data.subscriptions[monthKey] = {};
               const st = fd.get('status');
+              const previousPaid = Number(r.paidAmount || 0);
               let paid = Number(fd.get('paidAmount') || 0);
               if (st === 'paid' && paid === 0) paid = Number(p.monthlyFee || 0);
               if (st === 'unpaid' || st === 'exempt') paid = 0;
+              const paymentDelta = paid - previousPaid;
+              if (paymentDelta > 0) state.data.transactions.unshift({ id: uid('tx'), type: 'income', category: 'اشتراكات شهرية', amount: paymentDelta, date: fd.get('date') || todayISO(), title: `اشتراك ${monthLabel(monthKey)} - ${p.name}`, refPlayerId: playerId, notes: 'تسجيل أداء من تعديل الاشتراك' });
+              if (paymentDelta < 0 && st !== 'exempt') state.data.transactions.unshift({ id: uid('tx'), type: 'expense', category: 'تسوية اشتراك', amount: Math.abs(paymentDelta), date: todayISO(), title: `تسوية اشتراك ${monthLabel(monthKey)} - ${p.name}`, refPlayerId: playerId, notes: 'تصحيح مبلغ أداء مسجل سابقاً' });
               state.data.subscriptions[monthKey][playerId] = { status: st, paidAmount: paid, date: st === 'unpaid' ? '' : fd.get('date') };
               saveData(); toast('تم تحديث الاشتراك'); closeModal(); render();
             });
@@ -3870,7 +3875,7 @@
           const prev = getSubRecord(mk, pid), fee = Number(p.monthlyFee || 0), delta = Math.max(0, fee - Number(prev.paidAmount || 0));
           if (!state.data.subscriptions[mk]) state.data.subscriptions[mk] = {};
           state.data.subscriptions[mk][pid] = { status: 'paid', paidAmount: fee, date: todayISO() };
-          if (delta > 0) state.data.transactions.unshift({ id: uid('tx'), type: 'income', category: 'اشتراكات شهرية', amount: delta, date: todayISO(), title: `اشتراك ${monthLabel(mk)} - ${p.name}`, notes: 'تلقائي' });
+          if (delta > 0) state.data.transactions.unshift({ id: uid('tx'), type: 'income', category: 'اشتراكات شهرية', amount: delta, date: todayISO(), title: `اشتراك ${monthLabel(mk)} - ${p.name}`, refPlayerId: pid, notes: 'تلقائي' });
           saveData(); toast('تم تسجيل الدفع'); render();
         },
         openSubscriptionEditModal,

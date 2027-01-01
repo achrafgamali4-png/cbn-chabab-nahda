@@ -690,7 +690,20 @@
         try { return JSON.parse(JSON.stringify(d)); } catch (_) { return d; }
       }
 
-      function coachCanAccessCategory(category) { if (state.session?.role === 'president') return true; if (state.session?.role !== 'coach') return false; const coach = state.data.coaches.find(x => x.id === state.session.id); return Boolean(coach && Array.isArray(coach.categories) && coach.categories.includes(category)); }
+      function getCoachAssignedCategories() {
+        if (state.session?.role === 'president') return [...CATEGORIES];
+        if (state.session?.role !== 'coach') return [];
+        const coach = state.data.coaches.find(x => x.id === state.session.id);
+        const raw = coach?.categories;
+        const assigned = Array.isArray(raw) ? raw : (typeof raw === 'string' ? raw.split(/[،,|]/) : []);
+        const normalized = assigned.map(x => String(x || '').trim()).filter(Boolean);
+        return CATEGORIES.filter(category => normalized.includes(category));
+      }
+      function coachCanAccessCategory(category) {
+        if (state.session?.role === 'president') return true;
+        if (state.session?.role !== 'coach') return false;
+        return getCoachAssignedCategories().includes(String(category || '').trim());
+      }
       function visiblePlayers() { return state.data.players.filter(p => coachCanAccessCategory(p.category)); }
 
       function validateAndBindSession() {
@@ -3444,7 +3457,7 @@
       function openTrainingModal(id = null) {
         const isCoach = state.session?.role === 'coach';
         const coach = isCoach ? state.data.coaches.find(x => x.id === state.session.id) : null;
-        const allowedCategories = isCoach ? (coach?.categories || []) : CATEGORIES;
+        const allowedCategories = isCoach ? getCoachAssignedCategories() : CATEGORIES;
         if (isCoach && !allowedCategories.length) return toast('لم يحدد الرئيس فئة لحسابك بعد', 'error');
         const existing = id ? state.data.trainings.find(x => x.id === id) : null;
         if (id && (!existing || (isCoach && (!coachCanAccessCategory(existing.category) || existing.coachId !== state.session.id)))) return toast('يمكنك تعديل حصص فئتك التي أنشأتها فقط', 'error');
@@ -3498,7 +3511,8 @@
             document.getElementById('save-tr').addEventListener('click', () => {
               const f = document.getElementById('tr-form'); if (!f.reportValidity()) return;
               const fd = new FormData(f);
-              const selectedCategory = isCoach ? allowedCategories[0] : fd.get('category');
+              const selectedCategory = String(fd.get('category') || '').trim();
+              if (isCoach && !coachCanAccessCategory(selectedCategory)) return toast('لا يمكنك إنشاء حصة إلا للفئة المخصصة لك من الرئيس', 'error');
               if (isCoach && id && tr.coachId !== state.session.id) return toast('لا يمكنك تعديل حصة مدرب آخر', 'error');
               const obj = { id: id || uid('tr'), title: fd.get('title').trim(), category: selectedCategory, focus: fd.get('focus'), intensity: fd.get('intensity'), date: fd.get('date'), startTime: fd.get('startTime'), endTime: fd.get('endTime'), field: fd.get('field').trim(), coachId: isCoach ? state.session.id : fd.get('coachId'), objective: fd.get('objective').trim(), drills: tempDrills.filter(d => d.name.trim()), notes: fd.get('notes').trim(), attendance: tr.attendance || {}, rsvp: tr.rsvp || {} };
               if (id) state.data.trainings[state.data.trainings.findIndex(x => x.id === id)] = obj; else state.data.trainings.unshift(obj);
@@ -3536,7 +3550,7 @@
       function openMatchModal(id = null) {
         const isCoach = state.session?.role === 'coach';
         const coach = isCoach ? state.data.coaches.find(x => x.id === state.session.id) : null;
-        const allowedCategories = isCoach ? (coach?.categories || []) : CATEGORIES;
+        const allowedCategories = isCoach ? getCoachAssignedCategories() : CATEGORIES;
         if (isCoach && !allowedCategories.length) return toast('لم يحدد الرئيس فئة لحسابك بعد', 'error');
         const existing = id ? state.data.matches.find(x => x.id === id) : null;
         if (id && (!existing || (isCoach && (!coachCanAccessCategory(existing.category) || existing.coachId !== state.session.id)))) return toast('يمكنك تعديل مباريات فئتك التي أنشأتها فقط', 'error');
@@ -3549,7 +3563,8 @@
             document.getElementById('save-mt').addEventListener('click', () => {
               const f = document.getElementById('mt-form'); if (!f.reportValidity()) return;
               const fd = new FormData(f);
-              const selectedCategory = isCoach ? allowedCategories[0] : fd.get('category');
+              const selectedCategory = String(fd.get('category') || '').trim();
+              if (isCoach && !coachCanAccessCategory(selectedCategory)) return toast('لا يمكنك إنشاء مباراة إلا للفئة المخصصة لك من الرئيس', 'error');
               if (isCoach && id && m.coachId !== state.session.id) return toast('لا يمكنك تعديل مباراة مدرب آخر', 'error');
               const obj = { id: id || uid('mt'), opponent: fd.get('opponent').trim(), competition: fd.get('competition').trim(), category: selectedCategory, homeAway: fd.get('homeAway'), status: fd.get('status'), date: fd.get('date'), time: fd.get('time'), ourScore: Number(fd.get('ourScore') || 0), oppScore: Number(fd.get('oppScore') || 0), field: fd.get('field').trim(), notes: fd.get('notes').trim(), lineup: m.lineup || [], bench: m.bench || [], events: m.events || [], coachId: isCoach ? state.session.id : (m.coachId || state.session.id) };
               if (id) state.data.matches[state.data.matches.findIndex(x => x.id === id)] = obj; else state.data.matches.unshift(obj);

@@ -735,7 +735,7 @@
           if (!raw) return;
           const ui = JSON.parse(raw);
           if (ui && ui.activeTab) {
-            const validTabs = state.session?.role === 'player' ? PLAYER_NAV.map(n => n.id) : COACH_NAV.map(n => n.id);
+            const validTabs = state.session?.role === 'player' ? PLAYER_NAV.map(n => n.id) : state.session?.role === 'finance' ? [{k:'news',id:'fin_news'},{k:'players',id:'fin_players'},{k:'coaches',id:'fin_coaches'},{k:'finance',id:'finance'}].filter(x => state.session?.permissions?.[x.k] === true).map(x => x.id) : COACH_NAV.map(n => n.id);
             if (validTabs.includes(ui.activeTab)) state.activeTab = ui.activeTab;
           }
           if (ui && (ui.authTab === 'coach' || ui.authTab === 'player' || ui.authTab === 'president' || ui.authTab === 'finance')) state.authTab = ui.authTab;
@@ -2676,7 +2676,7 @@
               <div><label class="block text-xs mb-1">كلمة المرور (12 حرفاً على الأقل)</label><input name="password" type="password" required minlength="12" class="field" autocomplete="new-password"/></div>
               <div><label class="block text-xs mb-1">رقم الهاتف (اختياري)</label><input name="phone" class="field"/></div>
               <div><label class="block text-xs mb-1">الفئات المسموح بها للمدرب</label><input name="categories" class="field" placeholder="مثال: U13, U15, U17"/><p class="text-[10px] text-[var(--muted-foreground)] mt-1">خاص بحساب المدرب فقط.</p></div>
-              <div id="new-finance-permissions" class="sm:col-span-2 rounded-xl border border-[var(--border)] p-3 space-y-2"><div class="font-semibold text-sm">صلاحيات الحساب المالي عند إنشائه</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div id="new-finance-permissions" class="hidden sm:col-span-2 rounded-xl border border-[var(--border)] p-3 space-y-2"><div class="font-semibold text-sm">صلاحيات الحساب المالي عند إنشائه</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <label class="flex items-center gap-2"><input type="checkbox" name="new_perm_news" checked> الأخبار</label>
                 <label class="flex items-center gap-2"><input type="checkbox" name="new_perm_players" checked> اللاعبون ومستحقاتهم</label>
                 <label class="flex items-center gap-2"><input type="checkbox" name="new_perm_coaches" checked> المدربون والرواتب</label>

@@ -242,7 +242,7 @@
       }
 
       const CATEGORIES = ['U9', 'U11', 'U13', 'U15', 'U17', 'U19', 'الأمل / الرديف', 'الفريق الأول'];
-      const COACH_ROLES = ['رئيس النادي', 'مدرب رئيسي / مدير فني', 'مدرب مساعد', 'مدرب فئات صغرى', 'مدرب حراس المرمى', 'معد بدني', 'طبيب / معالج فيزيائي', 'إداري ومالي'];
+      const COACH_ROLES = ['مدرب رئيسي / مدير فني', 'مدرب مساعد', 'مدرب فئات صغرى', 'مدرب حراس المرمى', 'معد بدني', 'طبيب / معالج فيزيائي', 'إداري ومالي'];
       const SESSION_FOCUS = ['تقني (مهارات)', 'تكتيكي (تنظيم)', 'بدني (لياقة)', 'استشفائي', 'كرات ثابتة', 'حراس مرمى', 'مباراة تطبيقية'];
       const INTENSITY_LEVELS = ['منخفضة', 'متوسطة', 'عالية', 'قصوى'];
       const MATCH_STATUSES = ['مجدولة', 'جارية', 'منتهية', 'مؤجلة', 'ملغاة'];
@@ -617,7 +617,7 @@
           ...base,
           ...raw,
           settings: { ...base.settings, ...(raw.settings || {}) },
-          coaches: Array.isArray(raw.coaches) ? raw.coaches : [],
+          coaches: (Array.isArray(raw.coaches) ? raw.coaches : []).map(c => ({ ...c, role: c.role === 'رئيس النادي' ? 'مدرب رئيسي / مدير فني' : c.role, isPresident: false })), 
           parents: Array.isArray(raw.parents) ? raw.parents : [],
           players: Array.isArray(raw.players) ? raw.players : [],
           trainings: Array.isArray(raw.trainings) ? raw.trainings : [],
@@ -2768,7 +2768,7 @@
                 <div class="shrink-0">${CLUB_CREST(40)}</div>
                 <div class="min-w-0">
                   <div class="font-bold text-sm truncate">${escapeHtml(state.data.settings.clubName)}</div>
-                  <div class="text-xs text-[var(--muted-foreground)] truncate">${isCoach ? (state.session?.isPresident || userObj?.isPresident || userObj?.role === 'رئيس النادي' ? 'بوابة رئيس النادي' : 'بوابة المدربين والإدارة') : 'بوابة اللاعبين'}</div>
+                  <div class="text-xs text-[var(--muted-foreground)] truncate">${isCoach ? 'بوابة المدربين والإدارة' : 'بوابة اللاعبين'}</div>
                 </div>
               </div>
               <nav class="flex-1 overflow-y-auto p-3 space-y-1">
@@ -2782,7 +2782,7 @@
                 <div class="p-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-2">
                   <div class="min-w-0">
                     <div class="text-xs font-bold truncate">${escapeHtml(userObj?.name || '')}</div>
-                    <div class="text-xs text-[var(--muted-foreground)] truncate">${isCoach ? (state.session?.isPresident || userObj?.isPresident || userObj?.role === 'رئيس النادي' ? 'رئيس النادي • صلاحية كاملة' : escapeHtml(userObj?.role || '')) : `لاعب #${escapeHtml(userObj?.number || '—')}`}</div>
+                    <div class="text-xs text-[var(--muted-foreground)] truncate">${isCoach ? escapeHtml(userObj?.role === 'رئيس النادي' ? 'مدرب رئيسي / مدير فني' : (userObj?.role || '')) : `لاعب #${escapeHtml(userObj?.number || '—')}`}</div>
                   </div>
                   <button type="button" title="تسجيل الخروج" onclick="window.__cbn.logout()" class="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer shrink-0">${ICONS.logout}</button>
                 </div>
@@ -2863,8 +2863,7 @@
             status: 'نشط',
             joinDate: todayISO(),
             categories: [],
-            isAdmin: true,
-            isPresident: fd.get('role') === 'رئيس النادي'
+            isAdmin: true
           };
           state.data.coaches.push(coach);
           state.session = { role: 'coach', id: coach.id };
@@ -2883,7 +2882,7 @@
             const response = await fetch(CBN_API_URL + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: 'coach', identity: fd.get('username'), password: fd.get('password') }) });
             const result = await response.json();
             if (!response.ok || !result.token || !result.user) throw new Error(result.error || 'تعذر تسجيل الدخول');
-            state.session = { role: 'coach', id: result.user.id, token: result.token, expiresAt: result.expiresAt, isPresident: result.user.isPresident };
+            state.session = { role: 'coach', id: result.user.id, token: result.token, expiresAt: result.expiresAt };
             state.activeTab = 'dashboard'; saveSession();
             const remote = await fetch(CBN_API_URL + '/data', { cache: 'no-store', headers: { 'Authorization': 'Bearer ' + result.token } });
             if (!remote.ok) throw new Error('تعذر تحميل بيانات النادي');
@@ -3192,7 +3191,7 @@
               const f = document.getElementById('coa-form'); if (!f.reportValidity()) return;
               const fd = new FormData(f);
               const pw = String(fd.get('password') || '');
-              const obj = { id: id || uid('coa'), name: fd.get('name').trim(), role: fd.get('role'), license: fd.get('license').trim(), phone: fd.get('phone').trim(), username: fd.get('username').trim().toLowerCase(), passwordHash: pw ? await hashSecret(pw) : c.passwordHash, salary: Number(fd.get('salary') || 0), status: c.status || 'نشط', joinDate: c.joinDate || todayISO(), categories: fd.getAll('categories'), isAdmin: c.isAdmin || false, isPresident: fd.get('role') === 'رئيس النادي' };
+              const obj = { id: id || uid('coa'), name: fd.get('name').trim(), role: fd.get('role'), license: fd.get('license').trim(), phone: fd.get('phone').trim(), username: fd.get('username').trim().toLowerCase(), passwordHash: pw ? await hashSecret(pw) : c.passwordHash, salary: Number(fd.get('salary') || 0), status: c.status || 'نشط', joinDate: c.joinDate || todayISO(), categories: fd.getAll('categories'), isAdmin: c.isAdmin || false };
               if (id) state.data.coaches[state.data.coaches.findIndex(x => x.id === id)] = obj; else state.data.coaches.push(obj);
               saveData(); toast('تم حفظ حساب المدرب'); closeModal(); render();
             });

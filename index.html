@@ -1833,13 +1833,14 @@
           });
         }
         const q = f.playerSearch.trim().toLowerCase();
-        const filtered = state.data.players.filter(p => coachCanAccessCategory(p.category) && (
+        const filtered = state.data.players.filter(p => {
+          if (!coachCanAccessCategory(p.category)) return false;
           if (f.playerCat !== 'الكل' && p.category !== f.playerCat) return false;
           if (f.playerLine !== 'الكل' && getPos(p.primaryPos)?.line !== f.playerLine) return false;
           if (f.playerStatus !== 'الكل' && p.status !== f.playerStatus) return false;
           if (q && !`${p.name} ${p.number} ${p.primaryPos} ${p.username} ${p.category}`.toLowerCase().includes(q)) return false;
           return true;
-        ));
+        });
 
         const cm = getCurrentMonthKey();
         return `

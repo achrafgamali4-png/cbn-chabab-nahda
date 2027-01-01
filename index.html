@@ -1503,7 +1503,7 @@
                   <button type="button" onclick="window.__cbn.setAuthTab('coach')" class="py-3 px-3 text-sm font-semibold transition cursor-pointer flex items-center justify-center gap-2 ${isCoachTab ? 'bg-[var(--card)] text-[var(--primary)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">
                     ${ICONS.coaches}<span>دخول المدربين</span>
                   </button>
-                  <button type="button" onclick="window.__cbn.setAuthTab('player')" class="py-3 px-3 text-sm font-semibold transition cursor-pointer flex items-center justify-center gap-2 ${!isCoachTab ? 'bg-[var(--card)] text-[var(--primary)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">
+                  <button type="button" onclick="window.__cbn.setAuthTab('player')" class="py-3 px-3 text-sm font-semibold transition cursor-pointer flex items-center justify-center gap-2 ${state.authTab === 'player' ? 'bg-[var(--card)] text-[var(--primary)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">
                     ${ICONS.players}<span>دخول اللاعبين</span>
                   </button>
                   <button type="button" onclick="window.__cbn.setAuthTab('president')" class="py-3 px-2 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1 ${isPresidentTab ? 'bg-[var(--card)] text-[var(--primary)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}"><span>دخول الرئيس</span></button>
@@ -2849,7 +2849,7 @@
         const navButton = (it, mobile = false) => mobile
           ? `<button type="button" onclick="window.__cbn.goTab('${it.id}')" class="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${state.activeTab === it.id ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]'}">${it.label}</button>`
           : `<button type="button" onclick="window.__cbn.goTab('${it.id}')" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${state.activeTab === it.id ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'hover:bg-[var(--card)]'}"><span class="shrink-0">${it.icon}</span><span class="truncate">${it.label}</span></button>`;
-        const moreLabel = isCoach ? 'إدارة النادي' : 'خدمات اللاعب';
+        const moreLabel = isCoach ? 'إدارة النادي' : isFinance ? 'المالية' : 'خدمات اللاعب';
 
         let mainHtml = '';
         if (isFinance) { mainHtml = renderFinance(); }

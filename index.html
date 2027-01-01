@@ -1499,7 +1499,7 @@
               <!-- Login Card -->
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-lg overflow-hidden">
                 <!-- Role Switcher Tabs -->
-                <div class="grid grid-cols-3 border-b border-[var(--border)] bg-[var(--sidebar)]">
+                <div class="grid grid-cols-4 border-b border-[var(--border)] bg-[var(--sidebar)]">
                   <button type="button" onclick="window.__cbn.setAuthTab('coach')" class="py-3 px-3 text-sm font-semibold transition cursor-pointer flex items-center justify-center gap-2 ${isCoachTab ? 'bg-[var(--card)] text-[var(--primary)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">
                     ${ICONS.coaches}<span>دخول المدربين</span>
                   </button>
@@ -2842,7 +2842,7 @@
         const isCoach = state.session.role === 'coach' || state.session.role === 'president';
         const isFinance = state.session.role === 'finance';
         const navItems = isFinance ? [{ id: 'finance', label: 'المالية والاشتراكات', subtitle: 'إدارة الإيرادات والمصاريف والاشتراكات', icon: ICONS.finance }] : isCoach ? (state.session.role === 'president' ? COACH_NAV : COACH_NAV.filter(n => !['admin_users','finance','coaches'].includes(n.id))) : PLAYER_NAV;
-        const userObj = isCoach ? getCoach(state.session.id) : isFinance ? null : getPlayer(state.session.id);
+        const userObj = isCoach ? (state.session.role === 'president' ? { name: state.session.name || 'رئيس النادي', role: 'رئيس النادي' } : getCoach(state.session.id)) : isFinance ? { name: state.session.name || 'مسؤول المالية' } : getPlayer(state.session.id);
         const curMeta = navItems.find(n => n.id === state.activeTab) || navItems[0];
         const primaryNav = navItems.filter(n => n.id === (isCoach ? 'dashboard' : 'p_home'));
         const extraNav = navItems.filter(n => n.id !== 'dashboard');
@@ -2898,7 +2898,7 @@
                 <div class="p-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-2">
                   <div class="min-w-0">
                     <div class="text-xs font-bold truncate">${escapeHtml(userObj?.name || '')}</div>
-                    <div class="text-xs text-[var(--muted-foreground)] truncate">${isCoach ? escapeHtml(userObj?.role === 'رئيس النادي' ? 'مدرب رئيسي / مدير فني' : (userObj?.role || '')) : `لاعب #${escapeHtml(userObj?.number || '—')}`}</div>
+                    <div class="text-xs text-[var(--muted-foreground)] truncate">${isCoach ? escapeHtml(userObj?.role === 'رئيس النادي' ? 'رئيس النادي' : (userObj?.role || 'مدرب')) : isFinance ? 'مسؤول المالية' : `لاعب #${escapeHtml(userObj?.number || '—')}`}</div>
                   </div>
                   <button type="button" title="تسجيل الخروج" onclick="window.__cbn.logout()" class="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer shrink-0">${ICONS.logout}</button>
                 </div>
@@ -3033,7 +3033,7 @@
             const response = await fetch(CBN_API_URL + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: 'finance', identity: fd.get('identity'), password: fd.get('password') }) });
             const result = await response.json();
             if (!response.ok || !result.token || !result.user) throw new Error(result.error || 'تعذر تسجيل الدخول');
-            state.session = { role: 'finance', id: result.user.id, token: result.token, expiresAt: result.expiresAt };
+            state.session = { role: 'finance', id: result.user.id, name: result.user.name, token: result.token, expiresAt: result.expiresAt };
             state.activeTab = 'finance'; saveSession();
             const remote = await fetch(CBN_API_URL + '/data', { cache: 'no-store', headers: { 'Authorization': 'Bearer ' + result.token } });
             if (!remote.ok) throw new Error('تعذر تحميل البيانات المالية');
@@ -3050,7 +3050,7 @@
             const response = await fetch(CBN_API_URL + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: 'president', identity: fd.get('identity'), password: fd.get('password') }) });
             const result = await response.json();
             if (!response.ok || !result.token || !result.user) throw new Error(result.error || 'تعذر تسجيل الدخول');
-            state.session = { role: 'president', id: result.user.id, token: result.token, expiresAt: result.expiresAt };
+            state.session = { role: 'president', id: result.user.id, name: result.user.name, token: result.token, expiresAt: result.expiresAt };
             state.activeTab = 'dashboard'; saveSession();
             const remote = await fetch(CBN_API_URL + '/data', { cache: 'no-store', headers: { 'Authorization': 'Bearer ' + result.token } });
             if (!remote.ok) throw new Error('تعذر تحميل بيانات النادي');

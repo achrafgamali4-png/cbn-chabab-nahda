@@ -3020,7 +3020,7 @@
               response = await fetch(CBN_API_URL + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...credentials, role: 'coach' }) });
               result = await response.json(); loginRole = 'coach';
             }
-            if (!response.ok || !result.token || !result.user) throw new Error(result.error || 'بيانات الدخول غير صحيحة');
+            if (!response.ok || !result.token || !result.user) throw new Error((result.error || 'بيانات الدخول غير صحيحة') + (result.diagnostic ? ' — ' + result.diagnostic : ''));
             state.session = { role: loginRole, id: result.user.id, name: result.user.name, token: result.token, expiresAt: result.expiresAt };
             state.activeTab = 'dashboard'; saveSession();
             const remote = await fetch(CBN_API_URL + '/data', { cache: 'no-store', headers: { 'Authorization': 'Bearer ' + result.token } });

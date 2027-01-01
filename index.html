@@ -1099,6 +1099,7 @@
             });
             if (!response.ok) throw new Error('HTTP ' + response.status);
             const saved = await response.json();
+            if (Array.isArray(saved.players)) { state.data.players = saved.players; render(); }
             lastCloudUpdatedAt = Number(saved.updatedAt || Date.now());
             storageState.lastSavedAt = nowTimeLabel(Date.now());
             storageState.dirty = saveSeq !== localMutationSeq;

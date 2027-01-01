@@ -1732,18 +1732,17 @@
                   </div>
                   <p class="text-sm text-[var(--foreground)] leading-relaxed bg-[var(--background)] border border-[var(--border)] rounded-xl p-3.5">${escapeHtml(sel.role)}</p>
 
-                  ${state.session.role === 'coach' ? `
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
-                      <div class="p-3 rounded-xl border border-[var(--border)]">
-                        <div class="font-bold mb-1.5">اللاعبون كمركز أساسي (${primaryPlayers.length})</div>
-                        ${primaryPlayers.length ? `<div class="flex flex-wrap gap-1.5">${primaryPlayers.map(p => `<button type="button" onclick="window.__cbn.viewPlayer('${p.id}')" class="px-2 py-1 rounded-lg badge-success cursor-pointer">${escapeHtml(p.name)} (#${p.number || '—'})</button>`).join('')}</div>` : `<span class="text-[var(--muted-foreground)]">لا يوجد لاعب مسجل بهذا المركز بعد</span>`}
-                      </div>
-                      <div class="p-3 rounded-xl border border-[var(--border)]">
-                        <div class="font-bold mb-1.5">اللاعبون كمركز ثانوي (${secondaryPlayers.length})</div>
-                        ${secondaryPlayers.length ? `<div class="flex flex-wrap gap-1.5">${secondaryPlayers.map(p => `<button type="button" onclick="window.__cbn.viewPlayer('${p.id}')" class="px-2 py-1 rounded-lg badge-primary cursor-pointer">${escapeHtml(p.name)}</button>`).join('')}</div>` : `<span class="text-[var(--muted-foreground)]">لا يوجد لاعب مسجل كبديل لهذا المركز</span>`}
-                      </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
+                    <div class="p-3 rounded-xl border border-[var(--border)]">
+                      <div class="font-bold mb-1.5">اللاعبون كمركز أساسي (${primaryPlayers.length})</div>
+                      ${primaryPlayers.length ? `<div class="flex flex-wrap gap-1.5">${primaryPlayers.map(p => state.session.role === 'coach' ? `<button type="button" onclick="window.__cbn.viewPlayer('${p.id}')" class="px-2 py-1 rounded-lg badge-success cursor-pointer">${escapeHtml(p.name)} (#${p.number || '—'})</button>` : `<span class="px-2 py-1 rounded-lg badge-success">${escapeHtml(p.name)} (#${p.number || '—'})</span>`).join('')}</div>` : `<span class="text-[var(--muted-foreground)]">لا يوجد لاعب مسجل بهذا المركز بعد</span>`}
                     </div>
-                  ` : ''}
+                    <div class="p-3 rounded-xl border border-[var(--border)]">
+                      <div class="font-bold mb-1.5">اللاعبون كمركز ثانوي (${secondaryPlayers.length})</div>
+                      ${secondaryPlayers.length ? `<div class="flex flex-wrap gap-1.5">${secondaryPlayers.map(p => state.session.role === 'coach' ? `<button type="button" onclick="window.__cbn.viewPlayer('${p.id}')" class="px-2 py-1 rounded-lg badge-primary cursor-pointer">${escapeHtml(p.name)}</button>` : `<span class="px-2 py-1 rounded-lg badge-primary">${escapeHtml(p.name)}</span>`).join('')}</div>` : `<span class="text-[var(--muted-foreground)]">لا يوجد لاعب مسجل كبديل لهذا المركز</span>`}
+                    </div>
+                  </div>
+
                 </div>
 
                 <!-- Reference Table of all 21 positions -->
@@ -2589,7 +2588,7 @@
 
       function renderPlayerPortalTab(me) {
         const cm = getCurrentMonthKey();
-        if (state.activeTab === 'p_positions') return renderPositionsView([me]);
+        if (state.activeTab === 'p_positions') return renderPositionsView(state.data.players.filter(p => p.category === me.category && p.status !== 'متوقف'));
         if (state.activeTab === 'p_news') return renderNewsView();
 
         if (state.activeTab === 'p_schedule') {

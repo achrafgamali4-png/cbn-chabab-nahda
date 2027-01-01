@@ -2840,7 +2840,7 @@
       function renderShell() {
         const isCoach = state.session.role === 'coach' || state.session.role === 'president';
         const isFinance = state.session.role === 'finance';
-        const navItems = isFinance ? [{ id: 'finance', label: 'المالية والاشتراكات', subtitle: 'إدارة الإيرادات والمصاريف والاشتراكات', icon: ICONS.finance }] : isCoach ? (state.session.role === 'president' ? COACH_NAV : COACH_NAV.filter(n => !['admin_users','finance','coaches'].includes(n.id))) : PLAYER_NAV;
+        const navItems = isFinance ? [{ id: 'finance', label: 'المالية والاشتراكات', subtitle: 'إدارة الإيرادات والمصاريف والاشتراكات', icon: ICONS.finance }] : isCoach ? (state.session.role === 'president' ? COACH_NAV : COACH_NAV.filter(n => !['admin_users','finance','coaches','settings'].includes(n.id))) : PLAYER_NAV;
         const userObj = isCoach ? (state.session.role === 'president' ? { name: state.session.name || 'رئيس النادي', role: 'رئيس النادي' } : getCoach(state.session.id)) : isFinance ? { name: state.session.name || 'مسؤول المالية' } : getPlayer(state.session.id);
         const curMeta = navItems.find(n => n.id === state.activeTab) || navItems[0];
         const primaryNav = navItems.filter(n => n.id === (isCoach ? 'dashboard' : 'p_home'));
@@ -2865,7 +2865,7 @@
             case 'evaluations': mainHtml = renderEvaluations(); break;
             case 'finance': mainHtml = renderFinance(); break;
             case 'essentials': mainHtml = renderEssentials(); break;
-            case 'settings': mainHtml = renderSettings(); break;
+            case 'settings': mainHtml = state.session.role === 'president' ? renderSettings() : '<div class="p-6 text-center text-sm text-[var(--muted-foreground)]">هذا القسم مخصص لرئيس النادي فقط.</div>'; break;
             case 'complaints': mainHtml = renderComplaints(); break;
             case 'coach_ratings': mainHtml = renderCoachRatings(); break;
             case 'admin_users': mainHtml = renderAdminUsersView(); break;
@@ -3141,6 +3141,7 @@
 
         bind('settings-form', 'submit', e => {
           e.preventDefault();
+          if (state.session?.role !== 'president') return toast('غير مصرح: هذا القسم للرئيس فقط', 'error');
           const fd = new FormData(e.target);
           state.data.settings = {
             ...state.data.settings,
@@ -3157,6 +3158,7 @@
         });
 
         bind('import-json', 'change', e => {
+          if (state.session?.role !== 'president') { e.target.value = ''; return toast('استيراد النسخ متاح للرئيس فقط', 'error'); }
           const f = e.target.files?.[0];
           if (!f) return;
           const r = new FileReader();
@@ -3977,7 +3979,7 @@
       window.__cbn = {
         closeModal,
         setAuthTab(t) { state.authTab = t; saveUiState(); render(); },
-        goTab(t) { state.activeTab = t; saveUiState(); render(); },
+        goTab(t) { if (t === 'settings' && state.session?.role !== 'president') { toast('قسم الإعدادات والنسخ مخصص لرئيس النادي فقط', 'warning'); return; } state.activeTab = t; saveUiState(); render(); },
         logout() { const token = state.session?.token; if (token) fetch(CBN_API_URL + '/auth/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token } }).catch(() => {}); state.session = null; state.data = normalizeData(buildEmptyData()); saveSession(); render(); },
         selectPosition(code) { state.filters.selectedPos = code; render(); },
         setPosLine(l) { state.filters.posLine = l; render(); },
@@ -4036,11 +4038,13 @@
         },
         requestPersistStorage() { requestPersistentStorage(true); },
         async createManualSnapshot() {
+          if (state.session?.role !== 'president') return toast('النسخ الاحتياطي مخصص للرئيس فقط', 'error');
           const ok = await createSnapshot('نقطة استعادة يدوية', 'manual');
           toast(ok ? 'تم إنشاء نقطة استعادة محلية جديدة ✓' : 'تعذر إنشاء نقطة الاستعادة في هذا المتصفح.', ok ? 'success' : 'warning');
           render();
         },
         restoreSnapshot(snapId) {
+          if (state.session?.role !== 'president') return toast('استعادة النسخ مخصصة للرئيس فقط', 'error');
           const snap = storageState.snapshots.find(s => s.id === snapId);
           if (!snap || !snap.data) return;
           confirmAction(`استعادة النسخة المحفوظة بتاريخ ${fmtDateTimeLabel(snap.createdAt)} (${snap.counts?.players ?? 0} لاعب / ${snap.counts?.coaches ?? 0} مدرب)؟ سيتم حفظ بياناتك الحالية كنقطة أمان أولاً.`, async () => {
@@ -4057,12 +4061,14 @@
           }, 'نعم، استعِد النسخة');
         },
         async deleteSnapshotById(snapId) {
+          if (state.session?.role !== 'president') return toast('إدارة النسخ مخصصة للرئيس فقط', 'error');
           await idbDeleteSnapshot(snapId);
           await refreshSnapshotsList();
           toast('تم حذف نقطة الاستعادة');
           render();
         },
         exportJSON() {
+          if (state.session?.role !== 'president') return toast('تصدير النسخة الاحتياطية مخصص للرئيس فقط', 'error');
           downloadFile(`cbn-backup-${todayISO()}.json`, JSON.stringify(state.data, null, 2), 'application/json');
           storageState.dirty = Boolean(storageState.fileHandle && storageState.filePermission === 'granted' && fileSyncPending);
           storageState.lastBackupAt = nowTimeLabel();
@@ -4083,6 +4089,7 @@
           toast('تم تصدير CSV');
         },
         wipeAllData() {
+          if (state.session?.role !== 'president') return toast('إعادة تهيئة النظام مخصصة للرئيس فقط', 'error');
           confirmAction('سيتم مسح جميع البيانات وإرجاع نظام شباب النهضة CBN فارغاً بالكامل (سيتم حفظ نسخة أمان تلقائية داخل المتصفح قبل التصفير). هل أنت متأكد؟', async () => {
             if (hasAnyRecords() || hasCustomSettings()) {
               await createSnapshot('نسخة أمان قبل التصفير الكامل', 'pre-wipe');

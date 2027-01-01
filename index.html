@@ -311,7 +311,6 @@
         { id: 'settings', label: 'الإعدادات والنسخ', subtitle: 'بيانات شباب النهضة CBN، العملة، النسخ الاحتياطي وإعادة التهيئة', icon: ICONS.settings },
         { id: 'complaints', label: 'شكاوى اللاعبين', subtitle: 'استقبال شكاوى اللاعبين الموجهة إلى المدرب المسؤول', icon: ICONS.msg },
         { id: 'coach_ratings', label: 'تقييمات المدربين', subtitle: 'آراء اللاعبين وتقييماتهم بالنجوم', icon: ICONS.evaluations },
-        { id: 'admin_users', label: 'إدارة الحسابات والصلاحيات', subtitle: 'إنشاء حسابات المدربين ومسؤول المالية وتحديد الفئات', icon: ICONS.settings }
       ];
 
       const PLAYER_NAV = [
@@ -690,6 +689,9 @@
       function safeCloneData(d) {
         try { return JSON.parse(JSON.stringify(d)); } catch (_) { return d; }
       }
+
+      function coachCanAccessCategory(category) { if (state.session?.role === 'president') return true; if (state.session?.role !== 'coach') return false; const coach = state.data.coaches.find(x => x.id === state.session.id); return Boolean(coach && Array.isArray(coach.categories) && coach.categories.includes(category)); }
+      function visiblePlayers() { return state.data.players.filter(p => coachCanAccessCategory(p.category)); }
 
       function validateAndBindSession() {
         if (!state.session || !state.session.token) { state.session = null; return false; }
@@ -1831,13 +1833,13 @@
           });
         }
         const q = f.playerSearch.trim().toLowerCase();
-        const filtered = state.data.players.filter(p => {
+        const filtered = state.data.players.filter(p => coachCanAccessCategory(p.category) && (
           if (f.playerCat !== 'الكل' && p.category !== f.playerCat) return false;
           if (f.playerLine !== 'الكل' && getPos(p.primaryPos)?.line !== f.playerLine) return false;
           if (f.playerStatus !== 'الكل' && p.status !== f.playerStatus) return false;
           if (q && !`${p.name} ${p.number} ${p.primaryPos} ${p.username} ${p.category}`.toLowerCase().includes(q)) return false;
           return true;
-        });
+        ));
 
         const cm = getCurrentMonthKey();
         return `
@@ -2187,7 +2189,7 @@
           });
         }
         const f = state.filters, m = f.evalMonth;
-        const players = state.data.players.filter(p => p.status !== 'متوقف' && (f.evalCat === 'الكل' || p.category === f.evalCat));
+        const players = state.data.players.filter(p => coachCanAccessCategory(p.category) && p.status !== 'متوقف' && (f.evalCat === 'الكل' || p.category === f.evalCat));
         const evalsM = state.data.evaluations.filter(e => e.month === m);
         const rel = evalsM.filter(e => players.some(p => p.id === e.playerId));
         const avgScores = {};
@@ -3239,8 +3241,10 @@
 
       // ================= COACH MODALS (CRUD) =================
       function openPlayerModal(id = null) {
+        if (state.session?.role === 'coach' && id && !coachCanAccessCategory(getPlayer(id)?.category)) return toast('لا تملك صلاحية الوصول إلى هذه الفئة', 'error');
+        if (state.session?.role === 'coach' && !id && !(state.data.coaches.find(x => x.id === state.session.id)?.categories || []).length) return toast('لم يحدد الرئيس فئة لحسابك بعد', 'warning');
         const p = id ? getPlayer(id) : {
-          name: '', number: '', username: '', category: 'U15', primaryPos: 'CM', secondaryPositions: [],
+          name: '', number: '', username: '', category: (state.session?.role === 'coach' ? (state.data.coaches.find(x => x.id === state.session.id)?.categories || [])[0] : 'U15') || 'U15', primaryPos: 'CM', secondaryPositions: [],
           foot: 'يمنى', height: '', weight: '', dob: '', phone: '', licenseNo: '', medical: '',
           parentId: '', monthlyFee: state.data.settings.defaultFee || 0, status: 'نشط'
         };
@@ -3255,7 +3259,7 @@
                 <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">رقم القميص</label><input name="number" type="number" min="1" max="99" class="field num" value="${escapeHtml(p.number)}" /></div>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">الفئة العمرية</label><select name="category" class="field">${CATEGORIES.map(c => `<option value="${c}" ${p.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+                <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">الفئة العمرية</label><select name="category" class="field" ${state.session?.role === 'coach' ? 'disabled' : ''}>${CATEGORIES.filter(c => state.session?.role !== 'coach' || coachCanAccessCategory(c)).map(c => `<option value="${c}" ${p.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
                 <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">المركز الأساسي الدقيق *</label><select name="primaryPos" class="field">${POSITION_LINES.map(l => `<optgroup label="${l.label}">${POSITIONS.filter(x => x.line === l.key).map(x => `<option value="${x.code}" ${p.primaryPos === x.code ? 'selected' : ''}>${x.code} — ${x.ar}</option>`).join('')}</optgroup>`).join('')}</select></div>
                 <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">الحالة</label><select name="status" class="field">${['نشط', 'مصاب', 'موقوف', 'متوقف'].map(s => `<option value="${s}" ${p.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
               </div>
@@ -3293,6 +3297,8 @@
               const photoFile = fd.get('photoFile');
               let photo = p.photo || '';
               if (photoFile && photoFile.size) photo = await compressNewsImage(photoFile);
+              const chosenCategory = state.session?.role === 'coach' ? (id ? p.category : (state.data.coaches.find(x => x.id === state.session.id)?.categories || [])[0]) : fd.get('category');
+              if (!coachCanAccessCategory(chosenCategory)) return toast('لا يمكنك إضافة أو تعديل لاعب خارج الفئات المخصصة لك', 'error');
               const obj = {
                 id: id || uid('ply'),
                 photo,
@@ -3300,7 +3306,7 @@
                 number: Number(fd.get('number') || 0),
                 username: fd.get('username').trim().toLowerCase(),
                 pinHash: pinRaw ? await hashSecret(pinRaw) : (id ? p.pinHash : ''),
-                category: fd.get('category'),
+                category: chosenCategory,
                 primaryPos: fd.get('primaryPos'),
                 secondaryPositions: fd.getAll('secondaryPositions').filter(x => x !== fd.get('primaryPos')),
                 foot: fd.get('foot'),
@@ -3322,7 +3328,7 @@
       }
 
       function printPlayerCard(id) {
-        const p = getPlayer(id); if (!p) return;
+        const p = getPlayer(id); if (!p || !coachCanAccessCategory(p.category)) return toast('لا تملك صلاحية طباعة بطاقة هذا اللاعب', 'error');
         const pos = getPos(p.primaryPos), esc = v => escapeHtml(v == null || v === '' ? '—' : String(v));
         const photo = safeNewsImage(p.photo), w = window.open('', '_blank');
         if (!w) { toast('اسمح بفتح النوافذ المنبثقة لطباعة البطاقة', 'error'); return; }
@@ -3336,7 +3342,7 @@
       }
 
       function viewPlayer(id) {
-        const p = getPlayer(id); if (!p) return;
+        const p = getPlayer(id); if (!p || !coachCanAccessCategory(p.category)) return toast('لا تملك صلاحية عرض هذا اللاعب', 'error');
         const pos = getPos(p.primaryPos);
         const par = getParent(p.parentId);
         const att = calcPlayerAttendance(p.id);
@@ -3605,7 +3611,9 @@
       }
 
       function openEvalModal(playerId = '', monthKey = state.filters.evalMonth) {
-        const pid = playerId || state.data.players[0]?.id || '';
+        const allowedPlayers = visiblePlayers();
+        const pid = playerId || allowedPlayers[0]?.id || '';
+        if (!allowedPlayers.some(p => p.id === pid)) return toast('لا تملك صلاحية تقييم لاعب من هذه الفئة', 'error');
         const existing = state.data.evaluations.find(e => e.playerId === pid && e.month === monthKey);
         const ev = existing || { playerId: pid, month: monthKey, coachId: state.session.id, technical: 6, tactical: 6, physical: 6, mental: 6, discipline: 7, teamwork: 7, progress: 6, strengths: '', improve: '', note: '' };
         openModal({
@@ -3613,7 +3621,7 @@
           bodyHtml: `
             <form id="ev-form" class="space-y-3.5">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">اللاعب</label><select name="playerId" id="ev-ply" class="field">${state.data.players.filter(p => p.status !== 'متوقف').map(p => `<option value="${p.id}" ${ev.playerId === p.id ? 'selected' : ''}>${escapeHtml(p.name)} (${escapeHtml(p.primaryPos)})</option>`).join('')}</select></div>
+                <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">اللاعب</label><select name="playerId" id="ev-ply" class="field">${visiblePlayers().filter(p => p.status !== 'متوقف').map(p => `<option value="${p.id}" ${ev.playerId === p.id ? 'selected' : ''}>${escapeHtml(p.name)} (${escapeHtml(p.primaryPos)})</option>`).join('')}</select></div>
                 <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">المدرب المقيّم</label><select name="coachId" class="field">${state.data.coaches.map(c => `<option value="${c.id}" ${ev.coachId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select></div>
               </div>
               <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2.5">
@@ -3984,11 +3992,11 @@
         selectPosition(code) { state.filters.selectedPos = code; render(); },
         setPosLine(l) { state.filters.posLine = l; render(); },
         openPlayerModal, viewPlayer, printPlayerCard,
-        deletePlayer(id) { confirmAction('هل تريد حذف هذا اللاعب وسجلاته؟', () => { state.data.players = state.data.players.filter(x => x.id !== id); state.data.evaluations = state.data.evaluations.filter(e => e.playerId !== id); saveData(); toast('تم الحذف'); render(); }); },
+        deletePlayer(id) { const target = getPlayer(id); if (!target || !coachCanAccessCategory(target.category)) return toast('لا تملك صلاحية حذف هذا اللاعب', 'error'); confirmAction('هل تريد حذف هذا اللاعب وسجلاته؟', () => { state.data.players = state.data.players.filter(x => x.id !== id); state.data.evaluations = state.data.evaluations.filter(e => e.playerId !== id); saveData(); toast('تم الحذف'); render(); }); },
         openParentModal, openParentLogModal,
         deleteParent(id) { confirmAction('حذف ولي الأمر؟', () => { state.data.parents = state.data.parents.filter(x => x.id !== id); state.data.players.forEach(p => { if (p.parentId === id) p.parentId = ''; }); saveData(); toast('تم الحذف'); render(); }); },
         openCoachModal,
-        deleteCoach(id) { confirmAction('حذف حساب المدرب؟', () => { state.data.coaches = state.data.coaches.filter(x => x.id !== id); saveData(); toast('تم الحذف'); render(); }); },
+        deleteCoach(id) { if (state.session?.role !== 'president') return toast('إدارة المدربين متاحة للرئيس فقط', 'error'); const coach = getCoach(id); if (!coach) return; confirmAction(`حذف حساب المدرب ${coach.name}؟ سيفقد إمكانية الدخول بعد حفظ التغيير.`, () => { state.data.coaches = state.data.coaches.filter(x => x.id !== id); saveData(); toast('تم حذف حساب المدرب'); render(); }); },
         payCoachSalary(id) { const c = getCoach(id); if (!c) return; state.data.transactions.unshift({ id: uid('tx'), type: 'expense', category: 'رواتب المدربين والطاقم', amount: Number(c.salary), date: todayISO(), title: `راتب ${monthLabel(getCurrentMonthKey())} - ${c.name}`, notes: c.role }); saveData(); toast('تم تسجيل صرف الراتب'); render(); },
         openTrainingModal, openAttendanceModal,
         deleteTraining(id) { confirmAction('حذف الحصة التدريبية؟', () => { state.data.trainings = state.data.trainings.filter(x => x.id !== id); saveData(); toast('تم الحذف'); render(); }); },

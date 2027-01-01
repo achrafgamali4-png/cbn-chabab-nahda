@@ -308,7 +308,9 @@
         { id: 'evaluations', label: 'التقييم الشهري', subtitle: 'تقييم حر على 7 معايير دقيقة مع الرادار ومنحنى التطور وتقرير ولي الأمر', icon: ICONS.evaluations },
         { id: 'finance', label: 'المالية والاشتراكات', subtitle: 'الخزينة، الاشتراكات الشهرية، المداخيل والمصاريف وتقارير CSV', icon: ICONS.finance },
         { id: 'essentials', label: 'المعدات والإصابات', subtitle: 'جرد المستودع وسجل الإصابات والتأهيل الطبي', icon: ICONS.essentials },
-        { id: 'settings', label: 'الإعدادات والنسخ', subtitle: 'بيانات شباب النهضة CBN، العملة، النسخ الاحتياطي وإعادة التهيئة', icon: ICONS.settings }
+        { id: 'settings', label: 'الإعدادات والنسخ', subtitle: 'بيانات شباب النهضة CBN، العملة، النسخ الاحتياطي وإعادة التهيئة', icon: ICONS.settings },
+        { id: 'complaints', label: 'شكاوى اللاعبين', subtitle: 'استقبال شكاوى اللاعبين الموجهة إلى المدرب المسؤول', icon: ICONS.msg },
+        { id: 'coach_ratings', label: 'تقييمات المدربين', subtitle: 'آراء اللاعبين وتقييماتهم بالنجوم', icon: ICONS.evaluations }
       ];
 
       const PLAYER_NAV = [
@@ -317,7 +319,9 @@
         { id: 'p_schedule', label: 'تدريباتي ومبارياتي', subtitle: 'المواعيد القادمة، تعليمات المدرب وتأكيد الحضور', icon: ICONS.sessions },
         { id: 'p_evals', label: 'تقييماتي وتطوري', subtitle: 'درجاتك الشهرية، الرسم الراداري وتوصيات المدرب', icon: ICONS.evaluations },
         { id: 'p_positions', label: 'دليل المراكز', subtitle: 'فهم دقيق لكل مراكز كرة القدم على أرضية الملعب', icon: ICONS.pitch },
-        { id: 'p_account', label: 'اشتراكي وحسابي', subtitle: 'حالة الاشتراك الشهري، الملف الطبي وتغيير رمز الدخول', icon: ICONS.key }
+        { id: 'p_account', label: 'اشتراكي وحسابي', subtitle: 'حالة الاشتراك الشهري، الملف الطبي وتغيير رمز الدخول', icon: ICONS.key },
+        { id: 'p_complaint', label: 'إرسال شكوى', subtitle: 'إرسال رسالة خاصة إلى مدرب فئتك', icon: ICONS.msg },
+        { id: 'p_rate', label: 'تقييم مدربي', subtitle: 'تقييم اختياري من نجمة إلى خمس نجوم مع ملاحظة', icon: ICONS.evaluations }
       ];
 
       // ================= CLEAN EMPTY INITIAL DATABASE =================
@@ -342,7 +346,9 @@
           transactions: [], // {id, type, category, amount, date, title, refPlayerId, notes}
           equipment: [],    // {id, name, category, good, damaged, total, note}
           injuries: [],     // {id, playerId, type, severity, status, date, returnDate, note}
-          news: []           // {id,title,body,imageUrl,linkUrl,authorId,authorName,createdAt,pinned}
+          news: [],          // {id,title,body,imageUrl,linkUrl,authorId,authorName,createdAt,pinned}
+          complaints: [],    // {id,playerId,playerName,category,coachId,message,status,createdAt}
+          coachRatings: []   // {id,playerId,playerName,coachId,coachName,stars,note,createdAt,updatedAt}
         };
       }
 
@@ -628,6 +634,8 @@
           equipment: Array.isArray(raw.equipment) ? raw.equipment : [],
           injuries: Array.isArray(raw.injuries) ? raw.injuries : [],
           news: Array.isArray(raw.news) ? raw.news : [],
+          complaints: Array.isArray(raw.complaints) ? raw.complaints : [],
+          coachRatings: Array.isArray(raw.coachRatings) ? raw.coachRatings : [],
           _meta: {
             updatedAt: Number(raw._meta?.updatedAt || 0),
             version: Number(raw._meta?.version || 0),
@@ -645,7 +653,7 @@
         }
         return (d.coaches?.length || 0) + (d.players?.length || 0) + (d.parents?.length || 0) + (d.trainings?.length || 0) +
           (d.matches?.length || 0) + (d.evaluations?.length || 0) + (d.transactions?.length || 0) +
-          (d.equipment?.length || 0) + (d.injuries?.length || 0) + subCount;
+          (d.equipment?.length || 0) + (d.injuries?.length || 0) + (d.complaints?.length || 0) + (d.coachRatings?.length || 0) + subCount;
       }
 
       function hasAnyRecords(d = state.data) {
@@ -1611,7 +1619,7 @@
         return `
           <div class="space-y-5">
             <!-- KPI Row -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-3.5">
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4">
                 <div class="text-xs text-[var(--muted-foreground)]">صافي الخزينة</div>
                 <div class="text-2xl font-bold num mt-1">${fmtMoney(net)}</div>
@@ -2238,6 +2246,9 @@
         const activePlayers = state.data.players.filter(p => p.status !== 'متوقف');
         const totalInc = state.data.transactions.filter(t => t.type === 'income').reduce((s, t) => s + Number(t.amount || 0), 0);
         const totalExp = state.data.transactions.filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0);
+        const monthDue = activePlayers.reduce((s, p) => s + Number(p.monthlyFee || 0), 0);
+        const monthPaid = activePlayers.reduce((s, p) => s + Number(getSubRecord(m, p.id).paidAmount || 0), 0);
+        const monthOutstanding = Math.max(0, monthDue - monthPaid);
         const mInc = state.data.transactions.filter(t => t.type === 'income' && t.date.startsWith(m)).reduce((s, t) => s + Number(t.amount || 0), 0);
         const mExp = state.data.transactions.filter(t => t.type === 'expense' && t.date.startsWith(m)).reduce((s, t) => s + Number(t.amount || 0), 0);
         const txList = [...state.data.transactions]
@@ -2251,6 +2262,8 @@
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="text-xs text-[var(--muted-foreground)]">إيرادات ${monthLabel(m)}</div><div class="text-2xl font-bold num mt-1 text-[var(--success)]">${fmtMoney(mInc)}</div></div>
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="text-xs text-[var(--muted-foreground)]">مصاريف ${monthLabel(m)}</div><div class="text-2xl font-bold num mt-1 text-[var(--error)]">${fmtMoney(mExp)}</div></div>
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="text-xs text-[var(--muted-foreground)]">صافي ${monthLabel(m)}</div><div class="text-2xl font-bold num mt-1">${fmtMoney(mInc - mExp)}</div></div>
+              <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="text-xs text-[var(--muted-foreground)]">واجبات الاشتراك</div><div class="text-xl font-bold num mt-1">${fmtMoney(monthDue)}</div></div>
+              <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="text-xs text-[var(--muted-foreground)]">المتبقي على اللاعبين</div><div class="text-xl font-bold num mt-1 text-[var(--error)]">${fmtMoney(monthOutstanding)}</div></div>
             </div>
             <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-3.5 flex flex-wrap items-center justify-between gap-2">
               <div class="flex gap-2">
@@ -2273,13 +2286,14 @@
                   <div class="overflow-x-auto">
                     <table class="w-full text-right text-sm min-w-[650px]">
                       <thead class="bg-[var(--sidebar)] border-b border-[var(--border)] text-xs text-[var(--muted-foreground)]">
-                        <tr><th class="py-2.5 px-4">اللاعب</th><th class="py-2.5 px-4">الواجب</th><th class="py-2.5 px-4">المدفوع</th><th class="py-2.5 px-4">الحالة</th><th class="py-2.5 px-4">التاريخ</th><th class="py-2.5 px-4 text-left">إجراء</th></tr>
+                        <tr><th class="py-2.5 px-4">اللاعب</th><th class="py-2.5 px-4">الواجب</th><th class="py-2.5 px-4">المدفوع</th><th class="py-2.5 px-4">المتبقي</th><th class="py-2.5 px-4">الحالة</th><th class="py-2.5 px-4">التاريخ</th><th class="py-2.5 px-4 text-left">إجراء</th></tr>
                       </thead>
                       <tbody class="divide-y divide-[var(--border)]">
                         ${activePlayers.map(p => {
                           const r = getSubRecord(m, p.id);
                           const b = r.status === 'paid' ? ['مدفوع', 'badge-success'] : r.status === 'partial' ? ['جزئي', 'badge-warning'] : r.status === 'exempt' ? ['معفي', 'badge-muted'] : ['متأخر', 'badge-error'];
-                          return `<tr class="row-hover"><td class="py-3 px-4 font-semibold">${escapeHtml(p.name)}</td><td class="py-3 px-4 num">${fmtMoney(p.monthlyFee)}</td><td class="py-3 px-4 num font-semibold">${fmtMoney(r.paidAmount)}</td><td class="py-3 px-4"><span class="px-2 py-0.5 rounded text-xs ${b[1]}">${b[0]}</span></td><td class="py-3 px-4 num text-xs text-[var(--muted-foreground)]">${escapeHtml(r.date || '—')}</td><td class="py-3 px-4 text-left"><div class="flex justify-end gap-1.5">${r.status !== 'paid' && r.status !== 'exempt' ? `<button type="button" onclick="window.__cbn.quickMarkPaid('${p.id}', '${m}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">تسجيل الدفع</button>` : ''}<button type="button" onclick="window.__cbn.openSubscriptionEditModal('${p.id}', '${m}')" class="px-2 py-1 rounded-lg text-xs border border-[var(--border)] cursor-pointer">تعديل</button></div></td></tr>`;
+                          const remaining = Math.max(0, Number(p.monthlyFee || 0) - Number(r.paidAmount || 0));
+                          return `<tr class="row-hover"><td class="py-3 px-4 font-semibold">${escapeHtml(p.name)}</td><td class="py-3 px-4 num">${fmtMoney(p.monthlyFee)}</td><td class="py-3 px-4 num font-semibold">${fmtMoney(r.paidAmount)}</td><td class="py-3 px-4 num font-semibold ${remaining > 0 ? 'text-[var(--error)]' : 'text-[var(--success)]'}">${fmtMoney(remaining)}</td><td class="py-3 px-4"><span class="px-2 py-0.5 rounded text-xs ${b[1]}">${b[0]}</span></td><td class="py-3 px-4 num text-xs text-[var(--muted-foreground)]">${escapeHtml(r.date || '—')}</td><td class="py-3 px-4 text-left"><div class="flex justify-end gap-1.5">${r.paidAmount > 0 ? `<button type="button" onclick="window.__cbn.printSubscriptionReceipt('${p.id}', '${m}')" class="px-2 py-1 rounded-lg text-xs border border-[var(--border)] cursor-pointer">إيصال</button>` : ''}${r.status !== 'paid' && r.status !== 'exempt' ? `<button type="button" onclick="window.__cbn.quickMarkPaid('${p.id}', '${m}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">تسجيل الدفع</button>` : ''}<button type="button" onclick="window.__cbn.openSubscriptionEditModal('${p.id}', '${m}')" class="px-2 py-1 rounded-lg text-xs border border-[var(--border)] cursor-pointer">تعديل</button></div></td></tr>`;
                         }).join('')}
                       </tbody>
                     </table>
@@ -2306,6 +2320,53 @@
             )}
           </div>
         `;
+      }
+
+      function getCoachForPlayer(player) {
+        const eligible = (state.data.coaches || []).filter(c => c.status !== 'متوقف');
+        const recentTraining = [...(state.data.trainings || [])].filter(t => t.category === player.category && t.coachId && eligible.some(c => c.id === t.coachId)).sort((a,b) => (b.date || '').localeCompare(a.date || ''))[0];
+        if (recentTraining) return eligible.find(c => c.id === recentTraining.coachId) || null;
+        return eligible.find(c => (c.categories || []).includes(player.category)) || eligible[0] || null;
+      }
+
+      function renderPlayerComplaintView(me) {
+        const mine = (state.data.complaints || []).filter(x => x.playerId === me.id).sort((a,b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        const coach = getCoachForPlayer(me);
+        return `
+          <div class="max-w-2xl space-y-4">
+            <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-5 space-y-3">
+              <h2 class="font-bold text-base">إرسال شكوى إلى مدربك</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">ستصل رسالتك مباشرة إلى ${escapeHtml(coach?.name || 'مدرب فئتك')}. لن يراها اللاعبون الآخرون.</p>
+              ${coach ? `<form id="player-complaint-form" class="space-y-3"><textarea name="message" required minlength="5" maxlength="2000" rows="5" class="field" placeholder="اكتب شكواك أو ملاحظتك هنا..."></textarea><button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">إرسال الشكوى</button></form>` : '<p class="text-sm text-[var(--error)]">لا يوجد مدرب نشط مرتبط بفئتك حاليًا. يرجى إبلاغ إدارة النادي.</p>'}
+            </div>
+            <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-5 space-y-3">
+              <h3 class="font-bold text-sm">شكاواي السابقة</h3>
+              ${mine.length ? mine.map(c => `<div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)]"><div class="flex justify-between gap-2 text-xs"><strong>${escapeHtml(c.createdAt || '')}</strong><span class="badge-muted px-2 py-0.5 rounded">${escapeHtml(c.status || 'جديدة')}</span></div><p class="text-sm mt-2 whitespace-pre-wrap">${escapeHtml(c.message)}</p><div class="text-xs text-[var(--muted-foreground)] mt-2">المدرب: ${escapeHtml(c.coachName || '—')}</div></div>`).join('') : '<p class="text-xs text-[var(--muted-foreground)]">لم ترسل أي شكوى بعد.</p>'}
+            </div>
+          </div>`;
+      }
+
+      function renderPlayerRatingView(me) {
+        const coach = getCoachForPlayer(me);
+        const previous = (state.data.coachRatings || []).find(r => r.playerId === me.id && r.coachId === coach?.id);
+        return `
+          <div class="max-w-2xl rounded-2xl bg-[var(--card)] border border-[var(--border)] p-5 space-y-4">
+            <div><h2 class="font-bold text-base">تقييم مدربك</h2><p class="text-xs text-[var(--muted-foreground)] mt-1">التقييم اختياري وسري، ويمكنك تقييم مدربك من نجمة إلى خمس نجوم وإضافة ملاحظة إن رغبت.</p></div>
+            ${coach ? `<form id="player-rating-form" class="space-y-3"><div class="text-sm font-semibold">${escapeHtml(coach.name)}</div><input type="hidden" name="coachId" value="${escapeHtml(coach.id)}" /><div><label class="block text-xs text-[var(--muted-foreground)] mb-2">تقييمك بالنجوم</label><div class="flex flex-row-reverse justify-end gap-2" dir="ltr">${[5,4,3,2,1].map(n => `<label class="cursor-pointer text-3xl"><input class="sr-only" type="radio" name="stars" value="${n}" ${Number(previous?.stars || 0) === n ? 'checked' : ''} required /><span class="rating-star" data-star="${n}" style="color:${Number(previous?.stars || 0) >= n ? '#f59e0b' : 'var(--border)'}">★</span></label>`).join('')}</div></div><textarea name="note" rows="3" maxlength="1000" class="field" placeholder="ملاحظة اختيارية عن تجربتك مع المدرب...">${escapeHtml(previous?.note || '')}</textarea><button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">${previous ? 'تحديث تقييمي' : 'إرسال التقييم'}</button></form>` : '<p class="text-sm text-[var(--error)]">لا يوجد مدرب نشط مرتبط بفئتك حاليًا.</p>'}
+          </div>`;
+      }
+
+      function renderComplaints() {
+        const me = getCoach(state.session.id);
+        const rows = (state.data.complaints || []).filter(c => c.coachId === me?.id).sort((a,b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        return `<div class="space-y-3"><div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><h2 class="font-bold text-base">الشكاوى الموجهة إليك</h2><p class="text-xs text-[var(--muted-foreground)] mt-1">هذه الشكاوى لا تظهر إلا للمدرب المسؤول عنها.</p></div>${rows.length ? rows.map(c => `<article class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-2"><div class="flex flex-wrap justify-between gap-2"><strong>${escapeHtml(c.playerName || 'لاعب')}</strong><span class="text-xs badge-muted px-2 py-0.5 rounded">${escapeHtml(c.category || '')} • ${escapeHtml(c.createdAt || '')}</span></div><p class="text-sm whitespace-pre-wrap">${escapeHtml(c.message)}</p><div class="flex items-center justify-between gap-2"><span class="text-xs ${c.status === 'تمت المعالجة' ? 'text-[var(--success)]' : 'text-[var(--warning)]'}">${escapeHtml(c.status || 'جديدة')}</span>${c.status !== 'تمت المعالجة' ? `<button type="button" onclick="window.__cbn.resolveComplaint('${c.id}')" class="px-3 py-1.5 rounded-lg text-xs border border-[var(--border)]">تحديد كتمت المعالجة</button>` : ''}</div></article>`).join('') : '<div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted-foreground)]">لا توجد شكاوى جديدة موجهة إليك.</div>'}</div>`;
+      }
+
+      function renderCoachRatings() {
+        const allAccess = (state.data.coaches || []).findIndex(c => c.id === state.session.id) === 0;
+        const rows = (state.data.coachRatings || []).filter(r => allAccess || r.coachId === state.session.id).sort((a,b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        const average = rows.length ? rows.reduce((s,r) => s + Number(r.stars || 0),0) / rows.length : 0;
+        return `<div class="space-y-4"><div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><h2 class="font-bold text-base">${allAccess ? 'جميع تقييمات المدربين' : 'تقييماتك الخاصة'}</h2><div class="text-sm mt-2">عدد التقييمات: <strong class="num">${rows.length}</strong> • المعدل: <strong class="num text-[var(--primary)]">${average.toFixed(1)} / 5 ★</strong></div><p class="text-xs text-[var(--muted-foreground)] mt-1">${allAccess ? 'أنت أول مدرب في قائمة النادي، لذلك يمكنك الاطلاع على جميع التقييمات.' : 'يمكنك الاطلاع على تقييمات اللاعبين لك فقط.'}</p></div>${rows.length ? rows.map(r => `<article class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="flex flex-wrap justify-between gap-2"><strong>${escapeHtml(r.coachName || '')}</strong><span class="text-amber-500 text-lg">${'★'.repeat(Math.max(0,Math.min(5,Number(r.stars || 0))))}${'☆'.repeat(5-Math.max(0,Math.min(5,Number(r.stars || 0))))}</span></div><div class="text-xs text-[var(--muted-foreground)] mt-1">اللاعب: ${escapeHtml(r.playerName || '—')} • ${escapeHtml(r.createdAt || '')}</div><p class="text-sm mt-2">${escapeHtml(r.note || 'لا توجد ملاحظة')}</p></article>`).join('') : '<div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted-foreground)]">لم تصل تقييمات بعد.</div>'}</div>`;
       }
 
       // EQUIPMENT & INJURIES
@@ -2590,6 +2651,8 @@
         const cm = getCurrentMonthKey();
         if (state.activeTab === 'p_positions') return renderPositionsView(state.data.players.filter(p => p.category === me.category && p.status !== 'متوقف'));
         if (state.activeTab === 'p_news') return renderNewsView();
+        if (state.activeTab === 'p_complaint') return renderPlayerComplaintView(me);
+        if (state.activeTab === 'p_rate') return renderPlayerRatingView(me);
 
         if (state.activeTab === 'p_schedule') {
           const myTrainings = state.data.trainings.filter(t => t.category === me.category).sort((a, b) => (b.date + b.startTime).localeCompare(a.date + a.startTime));
@@ -2737,6 +2800,12 @@
         const navItems = isCoach ? COACH_NAV : PLAYER_NAV;
         const userObj = isCoach ? getCoach(state.session.id) : getPlayer(state.session.id);
         const curMeta = navItems.find(n => n.id === state.activeTab) || navItems[0];
+        const primaryNav = navItems.filter(n => n.id === 'dashboard');
+        const extraNav = navItems.filter(n => n.id !== 'dashboard');
+        const navButton = (it, mobile = false) => mobile
+          ? `<button type="button" onclick="window.__cbn.goTab('${it.id}')" class="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${state.activeTab === it.id ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]'}">${it.label}</button>`
+          : `<button type="button" onclick="window.__cbn.goTab('${it.id}')" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${state.activeTab === it.id ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'hover:bg-[var(--card)]'}"><span class="shrink-0">${it.icon}</span><span class="truncate">${it.label}</span></button>`;
+        const moreLabel = isCoach ? 'المزيد من خدمات النادي' : 'المزيد من خدمات اللاعب';
 
         let mainHtml = '';
         if (isCoach) {
@@ -2753,6 +2822,8 @@
             case 'finance': mainHtml = renderFinance(); break;
             case 'essentials': mainHtml = renderEssentials(); break;
             case 'settings': mainHtml = renderSettings(); break;
+            case 'complaints': mainHtml = renderComplaints(); break;
+            case 'coach_ratings': mainHtml = renderCoachRatings(); break;
             default: mainHtml = renderCoachDashboard();
           }
         } else {
@@ -2771,11 +2842,11 @@
                 </div>
               </div>
               <nav class="flex-1 overflow-y-auto p-3 space-y-1">
-                ${navItems.map(it => `
-                  <button type="button" onclick="window.__cbn.goTab('${it.id}')" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${state.activeTab === it.id ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'hover:bg-[var(--card)]'}">
-                    <span class="shrink-0">${it.icon}</span><span class="truncate">${it.label}</span>
-                  </button>
-                `).join('')}
+                ${primaryNav.map(it => navButton(it)).join('')}
+                <details class="mt-2 rounded-xl border border-[var(--border)] bg-[var(--card)]" ${extraNav.some(n => n.id === state.activeTab) ? 'open' : ''}>
+                  <summary class="px-3 py-3 text-sm font-semibold cursor-pointer">${moreLabel} <span class="text-xs text-[var(--muted-foreground)]">(${extraNav.length})</span></summary>
+                  <div class="p-2 pt-0 space-y-1">${extraNav.map(it => navButton(it)).join('')}</div>
+                </details>
               </nav>
               <div class="p-3 border-t border-[var(--border)] space-y-2">
                 <div class="p-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-2">
@@ -2804,7 +2875,11 @@
                 </div>
               </div>
               <nav class="flex gap-1 overflow-x-auto no-scrollbar px-2 pb-2">
-                ${navItems.map(it => `<button type="button" onclick="window.__cbn.goTab('${it.id}')" class="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${state.activeTab === it.id ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]'}">${it.label}</button>`).join('')}
+                ${primaryNav.map(it => navButton(it, true)).join('')}
+                <details class="shrink-0 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2">
+                  <summary class="py-1.5 text-xs font-semibold cursor-pointer">${moreLabel}</summary>
+                  <div class="absolute left-2 right-2 mt-1 z-40 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl p-2 grid grid-cols-2 gap-1">${extraNav.map(it => navButton(it, true)).join('')}</div>
+                </details>
               </nav>
             </header>
 
@@ -2945,6 +3020,10 @@
         bind('eval-cat', 'change', e => { state.filters.evalCat = e.target.value; render(); });
         bind('tx-search', 'input', e => { state.filters.ledgerSearch = e.target.value; renderKeepFocus('tx-search'); });
         bind('tx-type', 'change', e => { state.filters.ledgerType = e.target.value; render(); });
+        document.querySelectorAll('.rating-star').forEach(star => star.closest('label')?.addEventListener('click', () => {
+          const n = Number(star.dataset.star);
+          document.querySelectorAll('.rating-star').forEach(x => { x.style.color = Number(x.dataset.star) <= n ? '#f59e0b' : 'var(--border)'; });
+        }));
 
         bind('settings-form', 'submit', e => {
           e.preventDefault();
@@ -2982,6 +3061,29 @@
           r.readAsText(f);
         });
 
+        bind('player-complaint-form', 'submit', e => {
+          e.preventDefault();
+          const form = e.target; if (!form.reportValidity()) return;
+          const me = getPlayer(state.session.id), coach = me && getCoachForPlayer(me);
+          const message = String(new FormData(form).get('message') || '').trim();
+          if (!me || !coach || message.length < 5) return;
+          state.data.complaints = state.data.complaints || [];
+          state.data.complaints.unshift({ id: uid('cmp'), playerId: me.id, playerName: me.name, category: me.category, coachId: coach.id, coachName: coach.name, message, status: 'جديدة', createdAt: todayISO() });
+          saveData(); toast('تم إرسال شكواك إلى مدربك'); render();
+        });
+        bind('player-rating-form', 'submit', e => {
+          e.preventDefault();
+          const form = e.target; if (!form.reportValidity()) return;
+          const fd = new FormData(form), me = getPlayer(state.session.id), coach = getCoach(fd.get('coachId'));
+          if (!me || !coach) return;
+          const stars = Number(fd.get('stars'));
+          if (!Number.isInteger(stars) || stars < 1 || stars > 5) return toast('اختر تقييمًا من نجمة إلى خمس نجوم', 'warning');
+          state.data.coachRatings = state.data.coachRatings || [];
+          const existing = state.data.coachRatings.find(r => r.playerId === me.id && r.coachId === coach.id);
+          const record = { id: existing?.id || uid('rate'), playerId: me.id, playerName: me.name, coachId: coach.id, coachName: coach.name, stars, note: String(fd.get('note') || '').trim(), createdAt: existing?.createdAt || todayISO(), updatedAt: todayISO() };
+          if (existing) Object.assign(existing, record); else state.data.coachRatings.unshift(record);
+          saveData(); toast('شكرًا لك، تم إرسال تقييمك'); render();
+        });
         bind('player-pin-form', 'submit', async e => {
           e.preventDefault();
           const fd = new FormData(e.target);
@@ -3435,6 +3537,15 @@
         });
       }
 
+      function printSubscriptionReceipt(playerId, monthKey) {
+        const p = getPlayer(playerId); if (!p) return;
+        const r = getSubRecord(monthKey, playerId);
+        if (!(Number(r.paidAmount) > 0)) return toast('لا يوجد مبلغ مؤدى لهذا الاشتراك', 'warning');
+        const receiptNo = 'CBN-' + String(playerId).slice(-5).toUpperCase() + '-' + monthKey.replace('-', '');
+        const innerHtml = `<div style="direction:rtl;font-family:system-ui,Tahoma,Arial,sans-serif;padding:24px;border:2px solid #ea580c;border-radius:14px;color:#111827"><h1 style="margin:0;color:#c2410c">${escapeHtml(state.data.settings.clubName)}</h1><h2 style="margin:16px 0 8px">إيصال أداء اشتراك</h2><p>رقم الإيصال: <strong>${receiptNo}</strong></p><hr/><p>توصل النادي من اللاعب: <strong>${escapeHtml(p.name)}</strong></p><p>الفئة: ${escapeHtml(p.category)} • رقم اللاعب: ${escapeHtml(p.number || '—')}</p><p>عن اشتراك شهر: <strong>${monthLabel(monthKey)}</strong></p><p>المبلغ المؤدى: <strong>${fmtMoney(r.paidAmount)}</strong></p><p>تاريخ الأداء: <strong>${escapeHtml(r.date || todayISO())}</strong></p><p>المتبقي: <strong>${fmtMoney(Math.max(0, Number(p.monthlyFee || 0) - Number(r.paidAmount || 0)))}</strong></p><hr/><p style="margin-top:24px">توقيع وختم النادي: __________________</p></div>`;
+        openReportPreview({ title: 'إيصال اشتراك ' + p.name, filename: 'cbn-receipt-' + receiptNo + '.html', innerHtml, plainText: receiptNo + '\n' + p.name + '\n' + monthLabel(monthKey) + '\nالمبلغ: ' + fmtMoney(r.paidAmount) });
+      }
+
       function openSubscriptionEditModal(playerId, monthKey) {
         const p = getPlayer(playerId); if (!p) return;
         const r = getSubRecord(monthKey, playerId);
@@ -3763,6 +3874,8 @@
           saveData(); toast('تم تسجيل الدفع'); render();
         },
         openSubscriptionEditModal,
+        printSubscriptionReceipt,
+        resolveComplaint(id) { const item = (state.data.complaints || []).find(c => c.id === id && c.coachId === state.session.id); if (!item) return; item.status = 'تمت المعالجة'; item.resolvedAt = todayISO(); saveData(); toast('تم تحديث حالة الشكوى'); render(); },
         openInjuryModal,
         markInjuryRecovered(id) { const i = state.data.injuries.find(x => x.id === id); if (!i) return; i.status = 'تعافى'; const p = getPlayer(i.playerId); if (p) p.status = 'نشط'; saveData(); toast('تم تسجيل التعافي'); render(); },
         deleteInjury(id) { state.data.injuries = state.data.injuries.filter(x => x.id !== id); saveData(); render(); },

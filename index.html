@@ -2046,7 +2046,7 @@
         }
         const f = state.filters;
         const list = [...state.data.trainings]
-          .filter(t => (f.trainingCat === 'الكل' || t.category === f.trainingCat) && (f.trainingFocus === 'الكل' || t.focus === f.trainingFocus))
+          .filter(t => coachCanAccessCategory(t.category) && (f.trainingCat === 'الكل' || t.category === f.trainingCat) && (f.trainingFocus === 'الكل' || t.focus === f.trainingFocus))
           .sort((a, b) => (b.date + b.startTime).localeCompare(a.date + a.startTime));
 
         return `
@@ -2123,7 +2123,7 @@
         }
         const f = state.filters;
         const list = [...state.data.matches]
-          .filter(m => (f.matchCat === 'الكل' || m.category === f.matchCat) && (f.matchStatus === 'الكل' || m.status === f.matchStatus))
+          .filter(m => coachCanAccessCategory(m.category) && (f.matchCat === 'الكل' || m.category === f.matchCat) && (f.matchStatus === 'الكل' || m.status === f.matchStatus))
           .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
 
         return `
@@ -3500,7 +3500,8 @@
 
       function openAttendanceModal(trainingId) {
         const tr = state.data.trainings.find(x => x.id === trainingId); if (!tr) return;
-        const players = state.data.players.filter(p => p.category === tr.category && p.status !== 'متوقف');
+        if (!coachCanAccessCategory(tr.category)) return toast('لا تملك صلاحية إدارة حضور هذه الفئة', 'error');
+        const players = state.data.players.filter(p => p.category === tr.category && coachCanAccessCategory(p.category) && p.status !== 'متوقف');
         const temp = { ...(tr.attendance || {}) };
         const opts = [{ k: 'present', l: 'حاضر', c: 'badge-success' }, { k: 'late', l: 'متأخر', c: 'badge-warning' }, { k: 'absent', l: 'غائب', c: 'badge-error' }, { k: 'excused', l: 'معذور', c: 'badge-muted' }, { k: 'injured', l: 'مصاب', c: 'badge-error' }];
         function rows() {
@@ -3647,6 +3648,7 @@
             document.getElementById('sv-ev').addEventListener('click', () => {
               const fd = new FormData(document.getElementById('ev-form'));
               const sp = fd.get('playerId');
+              const selected = getPlayer(sp); if (!selected || !coachCanAccessCategory(selected.category)) return toast('لا تملك صلاحية تقييم هذا اللاعب', 'error');
               const rec = { id: uid('ev'), playerId: sp, month: monthKey, coachId: fd.get('coachId'), strengths: fd.get('strengths').trim(), improve: fd.get('improve').trim(), note: fd.get('note').trim(), updatedAt: todayISO() };
               EVAL_CRITERIA.forEach(c => { rec[c.key] = Number(fd.get(c.key)); });
               const idx = state.data.evaluations.findIndex(e => e.playerId === sp && e.month === monthKey);

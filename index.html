@@ -378,6 +378,7 @@
         data: null,
         session: null, // { role: 'coach' | 'player', id: string, token: string }
         authMeta: null,
+        authReady: false,
         authTab: 'coach', // 'coach' | 'player'
         activeTab: 'dashboard',
         filters: {
@@ -1071,6 +1072,7 @@
             toast('تعذر الاتصال بخادم النادي. تحقق من الإنترنت.', 'warning');
           }
         } else state.authMeta = null;
+        state.authReady = true;
         loadUiStateFromLocal();
         render();
         updateSaveIndicators();
@@ -1453,7 +1455,8 @@
 
       // ================= AUTH SCREEN (DUAL LOGIN: COACHES & PLAYERS) =================
       function renderAuthScreen() {
-        const hasCoaches = state.authMeta ? Boolean(state.authMeta.hasCoaches) : state.data.coaches.length > 0;
+        // If status could not be reached, fail closed to the normal login screen, never first-coach setup.
+        const hasCoaches = state.authMeta ? Boolean(state.authMeta.hasCoaches) : true;
         const hasPlayers = state.authMeta ? Boolean(state.authMeta.hasPlayers) : state.data.players.length > 0;
         const isCoachTab = state.authTab === 'coach';
 
@@ -2911,6 +2914,20 @@
       // ================= RENDER ORCHESTRATOR =================
       function render() {
         const root = document.getElementById('root');
+        // Never show first-run account setup or any login form until session and server status checks finish.
+        if (!state.authReady) {
+          root.innerHTML = `
+            <div class="min-h-screen flex items-center justify-center p-4 bg-[var(--background)]">
+              <div class="text-center space-y-3" role="status" aria-live="polite">
+                <div class="inline-flex items-center justify-center">${CLUB_CREST(56)}</div>
+                <div class="text-sm font-semibold text-[var(--foreground)]">جاري التحقق من الحساب...</div>
+                <div class="mx-auto h-1.5 w-40 overflow-hidden rounded-full bg-[var(--border)]">
+                  <div class="h-full w-1/2 rounded-full bg-[var(--primary)] animate-pulse"></div>
+                </div>
+              </div>
+            </div>`;
+          return;
+        }
         if (!state.session) {
           root.innerHTML = renderAuthScreen();
           bindAuthEvents();

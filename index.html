@@ -1063,6 +1063,7 @@
           if (!response.ok) throw new Error('Cloud database unavailable');
           const remote = await response.json();
           const cloudData = normalizeData(remote.data);
+          lastCloudUpdatedAt = Number(remote.updatedAt || 0);
           if (cloudData) {
             state.data = cloudData;
             storageState.lastSavedAt = cloudData._meta?.lastSavedAt || (remote.updatedAt ? nowTimeLabel(remote.updatedAt) : '');
@@ -1070,10 +1071,12 @@
             persistAllBrowserLayers(false);
           } else if (localBest && (hasAnyRecords(localBest) || hasCustomSettings(localBest))) {
             // First migration only: seed an empty cloud database from an existing local copy.
-            await fetch(CBN_API_URL + '/data', {
+            const seedResponse = await fetch(CBN_API_URL + '/data', {
               method: 'PUT', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ data: localBest })
             });
+            const seeded = await seedResponse.json();
+            lastCloudUpdatedAt = Number(seeded.updatedAt || Date.now());
           }
         } catch (error) {
           storageState.error = String(error?.message || 'cloud sync error');
@@ -1102,6 +1105,7 @@
       const CBN_API_URL = 'https://cbn-api.bouskoura.workers.dev';
       let cloudSaveTimer = null;
       let cloudSaveInFlight = false;
+      let lastCloudUpdatedAt = 0;
       function scheduleCloudSave() {
         clearTimeout(cloudSaveTimer);
         cloudSaveTimer = setTimeout(async () => {
@@ -1114,6 +1118,8 @@
               body: JSON.stringify({ data: state.data })
             });
             if (!response.ok) throw new Error('HTTP ' + response.status);
+            const saved = await response.json();
+            lastCloudUpdatedAt = Number(saved.updatedAt || Date.now());
             storageState.lastSavedAt = nowTimeLabel(Date.now());
             storageState.dirty = false;
             updateSaveIndicators();
@@ -3765,6 +3771,31 @@
       });
       window.addEventListener('pagehide', flushPendingSaves);
 
+      let cloudPollTimer = null;
+      function startCloudSyncPolling() {
+        if (cloudPollTimer) clearInterval(cloudPollTimer);
+        cloudPollTimer = setInterval(async () => {
+          if (document.visibilityState === 'hidden' || storageState.dirty || cloudSaveInFlight) return;
+          try {
+            const response = await fetch(CBN_API_URL + '/data', { cache: 'no-store' });
+            if (!response.ok) return;
+            const remote = await response.json();
+            const remoteTime = Number(remote.updatedAt || 0);
+            if (!remote.data || remoteTime <= lastCloudUpdatedAt) return;
+            const next = normalizeData(remote.data);
+            if (!next) return;
+            state.data = next;
+            lastCloudUpdatedAt = remoteTime;
+            storageState.lastSavedAt = next._meta?.lastSavedAt || nowTimeLabel(remoteTime);
+            storageState.lastRestoredFrom = 'قاعدة بيانات النادي المشتركة';
+            persistAllBrowserLayers(false);
+            validateAndBindSession();
+            render();
+            updateSaveIndicators();
+          } catch (_) {}
+        }, 6000);
+      }
+
       // Global events
       document.getElementById('modal-close-btn').addEventListener('click', closeModal);
       document.getElementById('modal-root').addEventListener('click', e => { if (e.target.id === 'modal-root') closeModal(); });
@@ -3779,6 +3810,7 @@
       });
 
       loadAll();
+      startCloudSyncPolling();
       render();
     })();
   </script>

@@ -992,37 +992,12 @@
         render();
       }
 
+      // Club records are cloud-only. Browser storage is reserved for session/UI preferences and recovery snapshots.
       function persistAllBrowserLayers(broadcast = true) {
-        let jsonStr = '';
-        try {
-          jsonStr = JSON.stringify(state.data);
-        } catch (e) {
-          storageState.error = String(e?.message || 'serialize error');
-          return false;
-        }
-        let savedLocal = false;
-        if (storageState.localOk) {
-          try {
-            // Keep previous valid copy in backup key before replacing primary
-            const prev = window.localStorage.getItem(STORAGE_KEY);
-            if (prev && prev.length > 20) {
-              try { window.localStorage.setItem(STORAGE_KEY_BAK, prev); } catch (_) {}
-            }
-            window.localStorage.setItem(STORAGE_KEY, jsonStr);
-            savedLocal = true;
-          } catch (e) {
-            storageState.localOk = false;
-            storageState.error = String(e?.name || e?.message || 'write error');
-          }
-        }
-        // Mirror to IndexedDB (primary + backup) and Cache Storage
-        idbSet(STORAGE_KEY, state.data);
-        idbSet(STORAGE_KEY_BAK, state.data);
-        cacheSet(jsonStr);
         if (broadcast && syncChannel) {
           try { syncChannel.postMessage({ type: 'data-updated', updatedAt: state.data._meta?.updatedAt || Date.now(), tabId: TAB_ID }); } catch (_) {}
         }
-        return savedLocal;
+        return true;
       }
 
       function readLocalStorageBest() {
@@ -1044,8 +1019,7 @@
 
       async function loadAll() {
         storageState.localOk = probeLocalStorage();
-        const localBest = readLocalStorageBest();
-        state.data = localBest || normalizeData(buildEmptyData());
+        state.data = normalizeData(buildEmptyData());
         if (storageState.localOk) {
           try {
             const sraw = window.localStorage.getItem(SESSION_KEY);
@@ -1069,14 +1043,8 @@
             storageState.lastSavedAt = cloudData._meta?.lastSavedAt || (remote.updatedAt ? nowTimeLabel(remote.updatedAt) : '');
             storageState.lastRestoredFrom = 'قاعدة بيانات النادي المشتركة';
             persistAllBrowserLayers(false);
-          } else if (localBest && (hasAnyRecords(localBest) || hasCustomSettings(localBest))) {
-            // First migration only: seed an empty cloud database from an existing local copy.
-            const seedResponse = await fetch(CBN_API_URL + '/data', {
-              method: 'PUT', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ data: localBest })
-            });
-            const seeded = await seedResponse.json();
-            lastCloudUpdatedAt = Number(seeded.updatedAt || Date.now());
+          } else {
+            state.data = normalizeData(buildEmptyData());
           }
         } catch (error) {
           storageState.error = String(error?.message || 'cloud sync error');
@@ -1095,11 +1063,10 @@
           render();
           updateSaveIndicators();
         }).catch(() => {});
-        Promise.all([idbGet(STORAGE_KEY), idbGet(STORAGE_KEY_BAK), cacheGet(), refreshSnapshotsList()])
-          .finally(() => {
-            requestPersistentStorage(false);
-            initLinkedFileHandle();
-          });
+        refreshSnapshotsList().finally(() => {
+          requestPersistentStorage(false);
+          initLinkedFileHandle();
+        });
       }
 
       const CBN_API_URL = 'https://cbn-api.bouskoura.workers.dev';
@@ -1147,12 +1114,8 @@
         storageState.dirty = true;
         storageState.savingNow = true;
         storageState.lastSavedAt = timeStr;
-        const savedLocal = persistAllBrowserLayers(true);
         scheduleCloudSave();
         storageState.savingNow = false;
-        if (savedLocal) {
-          storageState.dirty = Boolean(storageState.fileHandle && storageState.filePermission === 'granted' && fileSyncPending);
-        }
         if (options.forceSnapshot) {
           createSnapshot(options.snapshotLabel || 'نسخة محفوظة', options.snapshotReason || 'manual').catch(() => {});
         } else {
@@ -1160,12 +1123,7 @@
         }
         scheduleLinkedFileSync();
         updateSaveIndicators();
-        if (!savedLocal && !storageState.idbOk && !warnedNoStorage) {
-          warnedNoStorage = true;
-          toast('الحفظ الدائم مقيد هنا! اضغط "حفظ نسخة JSON" قبل إغلاق الصفحة لتجنب ضياع البيانات.', 'warning');
-        }
       }
-
       function saveSession() {
         if (storageState.localOk) {
           try {
@@ -3733,16 +3691,8 @@
       };
 
       // Multi-tab real-time sync (prevents overwriting newer changes across tabs)
-      function syncFromExternalTab(sourceLabel = 'تبويب آخر') {
-        const external = readLocalStorageBest();
-        if (!external || !isCandidateNewer(external, state.data)) return;
-        state.data = external;
-        storageState.lastSavedAt = external._meta?.lastSavedAt || nowTimeLabel(external._meta?.updatedAt || Date.now());
-        if (!validateAndBindSession()) saveSession();
-        const modalOpen = !document.getElementById('modal-root')?.classList.contains('hidden');
-        if (!modalOpen) render();
-        else updateSaveIndicators();
-        toast(`تم تحديث البيانات تلقائياً من ${sourceLabel}`);
+      function syncFromExternalTab() {
+        // Cross-device and cross-tab data always comes from the shared D1 database polling endpoint.
       }
       if (syncChannel) {
         syncChannel.addEventListener('message', ev => {
@@ -3758,13 +3708,7 @@
       });
 
       function flushPendingSaves() {
-        if (hasAnyRecords() || hasCustomSettings()) {
-          persistAllBrowserLayers(false);
-        }
-        if (fileSyncPending && storageState.fileHandle && storageState.filePermission === 'granted') {
-          clearTimeout(fileSyncTimer);
-          writeToLinkedFile(true);
-        }
+        if (hasAnyRecords() || hasCustomSettings()) scheduleCloudSave();
       }
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') flushPendingSaves();
@@ -3788,7 +3732,6 @@
             lastCloudUpdatedAt = remoteTime;
             storageState.lastSavedAt = next._meta?.lastSavedAt || nowTimeLabel(remoteTime);
             storageState.lastRestoredFrom = 'قاعدة بيانات النادي المشتركة';
-            persistAllBrowserLayers(false);
             validateAndBindSession();
             render();
             updateSaveIndicators();

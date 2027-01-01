@@ -298,7 +298,6 @@
 
       const COACH_NAV = [
         { id: 'dashboard', label: 'لوحة التحكم', subtitle: 'نظرة شاملة وخطة البدء السريع لفريق شباب النهضة CBN', icon: ICONS.dashboard },
-        { id: 'news', label: 'أخبار وإعلانات النادي', subtitle: 'نشر الأخبار والإعلانات للاعبين والمدربين', icon: ICONS.dashboard },
         { id: 'positions', label: 'خريطة المراكز الدقيقة', subtitle: 'جميع مراكز كرة القدم الـ 21 مع الشرح التكتيكي وتوزيع اللاعبين', icon: ICONS.pitch },
         { id: 'players', label: 'اللاعبون', subtitle: 'الملفات الفردية، المراكز الأساسية والثانوية، الإحصائيات ورموز الدخول', icon: ICONS.players },
         { id: 'parents', label: 'أولياء الأمور', subtitle: 'دليل الآباء والأوصياء وربطهم بالأبناء وسجل التواصل', icon: ICONS.parents },
@@ -314,7 +313,6 @@
       ];
 
       const PLAYER_NAV = [
-        { id: 'p_news', label: 'أخبار النادي', subtitle: 'آخر إعلانات وأخبار المدربين', icon: ICONS.dashboard },
         { id: 'p_home', label: 'بطاقتي وملفي', subtitle: 'معلوماتك الشخصية، مراكزك الدقيقة وإحصائياتك للموسم', icon: ICONS.players },
         { id: 'p_schedule', label: 'تدريباتي ومبارياتي', subtitle: 'المواعيد القادمة، تعليمات المدرب وتأكيد الحضور', icon: ICONS.sessions },
         { id: 'p_evals', label: 'تقييماتي وتطوري', subtitle: 'درجاتك الشهرية، الرسم الراداري وتوصيات المدرب', icon: ICONS.evaluations },
@@ -2623,6 +2621,7 @@
       }
 
       function renderNewsHighlights() {
+        if (state.session?.role !== 'president') return '';
         const items = [...(state.data.news || [])].sort((a,b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || Number(b.createdAt || 0) - Number(a.createdAt || 0));
         if (!items.length) return '';
         const n = items[0], img = safeNewsImage(n.imageUrl);
@@ -2633,6 +2632,7 @@
       }
 
       function renderNewsTicker() {
+        if (state.session?.role !== 'president') return '';
         const items = [...(state.data.news || [])].sort((a,b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || Number(b.createdAt || 0) - Number(a.createdAt || 0)).slice(0,6);
         if (!items.length) return '';
         const line = items.map(n => `<button type="button" onclick="window.__cbn.goTab('p_news')" class="shrink-0 inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-bold"><span class="text-[var(--primary)]">●</span>${escapeHtml(n.title || 'خبر جديد')}${n.pinned ? '<span class="text-[var(--primary)] text-[10px]">مهم</span>' : ''}</button>`).join('<span class="text-[var(--primary)]/50">◆</span>');
@@ -2645,17 +2645,19 @@
         return `<div class="max-w-4xl mx-auto space-y-4"><div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5"><h2 class="text-lg font-extrabold mb-1">إدارة الحسابات والصلاحيات</h2><p class="text-xs text-[var(--muted-foreground)] mb-4">إنشاء حساب مدرب وتحديد الفئات التي يمكنه إدارتها، أو إنشاء حساب مستقل لمسؤول المالية.</p><form id="admin-user-form" class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs mb-1">نوع الحساب</label><select name="role" class="field"><option value="coach">مدرب</option><option value="finance">مسؤول المالية</option></select></div><div><label class="block text-xs mb-1">الاسم الكامل</label><input name="name" required class="field"/></div><div><label class="block text-xs mb-1">اسم المستخدم</label><input name="username" required minlength="3" class="field" autocomplete="off"/></div><div><label class="block text-xs mb-1">كلمة المرور (12 حرفاً على الأقل)</label><input name="password" type="password" required minlength="12" class="field" autocomplete="new-password"/></div><div><label class="block text-xs mb-1">رقم الهاتف (اختياري)</label><input name="phone" class="field"/></div><div><label class="block text-xs mb-1">الفئات المسموح بها للمدرب</label><input name="categories" class="field" placeholder="مثال: U13, U15, U17"/><p class="text-[10px] text-[var(--muted-foreground)] mt-1">افصل بين الفئات بفاصلة. لا ينطبق على مسؤول المالية.</p></div><div class="sm:col-span-2"><button type="submit" class="px-5 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold">إنشاء الحساب</button><p id="admin-user-error" class="hidden text-xs text-[var(--error)] mt-2"></p></div></form></div><div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5"><h3 class="font-bold mb-3">المدربون المسجلون</h3><div class="space-y-2">${rows || '<p class="text-xs text-[var(--muted-foreground)]">لم تتم إضافة مدربين بعد.</p>'}</div></div></div>`;
       }
       function renderNewsView() {
-        const isCoach = state.session?.role === 'coach' || state.session?.role === 'president';
+        const isPresident = state.session?.role === 'president';
+        if (!isPresident) return '<div class="p-6 text-center text-sm text-[var(--muted-foreground)]">أخبار النادي مخصصة لرئيس النادي فقط.</div>';
         return `<div class="max-w-4xl mx-auto space-y-4">
           <div class="rounded-2xl p-4 sm:p-5 border border-[var(--primary)]/40" style="background:color-mix(in srgb,var(--primary) 9%,var(--card))">
             <div class="flex items-center gap-3"><div class="w-11 h-11 rounded-xl flex items-center justify-center badge-primary text-xl">📢</div><div><h2 class="font-extrabold text-lg">أخبار وإعلانات النادي</h2><p class="text-xs text-[var(--muted-foreground)]">كل جديد يهم لاعبي ومدربي شباب النهضة</p></div></div>
-            ${isCoach ? '<button type="button" id="add-news-btn" class="mt-4 px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold">+ نشر خبر جديد</button>' : ''}
+            <button type="button" id="add-news-btn" class="mt-4 px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold">+ نشر خبر جديد</button>
           </div>
-          <div class="space-y-4">${renderNewsCards(0,isCoach)}</div>
+          <div class="space-y-4">${renderNewsCards(0,true)}</div>
         </div>`;
       }
 
       function openNewsModal(id = null) {
+        if (state.session?.role !== 'president') return toast('نشر وتعديل أخبار النادي مخصص للرئيس فقط', 'error');
         const old = id ? (state.data.news || []).find(x => x.id === id) : null;
         if (id && !old) return;
         const n = old || {title:'',body:'',imageUrl:'',linkUrl:'',pinned:false};
@@ -2690,7 +2692,6 @@
       function renderPlayerPortalTab(me) {
         const cm = getCurrentMonthKey();
         if (state.activeTab === 'p_positions') return renderPositionsView(state.data.players.filter(p => p.category === me.category && p.status !== 'متوقف'));
-        if (state.activeTab === 'p_news') return renderNewsView();
         if (state.activeTab === 'p_complaint') return renderPlayerComplaintView(me);
         if (state.activeTab === 'p_rate') return renderPlayerRatingView(me);
 
@@ -2843,7 +2844,7 @@
       function renderShell() {
         const isCoach = state.session.role === 'coach' || state.session.role === 'president';
         const isFinance = state.session.role === 'finance';
-        const navItems = isFinance ? [{ id: 'finance', label: 'المالية والاشتراكات', subtitle: 'إدارة الإيرادات والمصاريف والاشتراكات', icon: ICONS.finance }] : isCoach ? (state.session.role === 'president' ? COACH_NAV : COACH_NAV.filter(n => !['admin_users','finance','coaches','settings'].includes(n.id))) : PLAYER_NAV;
+        const navItems = isFinance ? [{ id: 'finance', label: 'المالية والاشتراكات', subtitle: 'إدارة الإيرادات والمصاريف والاشتراكات', icon: ICONS.finance }] : isCoach ? (state.session.role === 'president' ? [...COACH_NAV, { id: 'news', label: 'أخبار وإعلانات النادي', subtitle: 'إدارة أخبار وإعلانات النادي', icon: ICONS.dashboard }] : COACH_NAV.filter(n => !['news','admin_users','finance','coaches','settings'].includes(n.id))) : PLAYER_NAV;
         const userObj = isCoach ? (state.session.role === 'president' ? { name: state.session.name || 'رئيس النادي', role: 'رئيس النادي' } : getCoach(state.session.id)) : isFinance ? { name: state.session.name || 'مسؤول المالية' } : getPlayer(state.session.id);
         const curMeta = navItems.find(n => n.id === state.activeTab) || navItems[0];
         const primaryNav = navItems.filter(n => n.id === (isCoach ? 'dashboard' : 'p_home'));
@@ -2858,7 +2859,7 @@
         else if (isCoach) {
           switch (state.activeTab) {
             case 'dashboard': mainHtml = renderCoachDashboard(); break;
-            case 'news': mainHtml = renderNewsView(); break;
+            case 'news': mainHtml = state.session.role === 'president' ? renderNewsView() : renderCoachDashboard(); break;
             case 'positions': mainHtml = renderPositionsView(); break;
             case 'players': mainHtml = renderPlayers(); break;
             case 'parents': mainHtml = renderParents(); break;
@@ -3990,7 +3991,7 @@
       window.__cbn = {
         closeModal,
         setAuthTab(t) { state.authTab = t; saveUiState(); render(); },
-        goTab(t) { if (t === 'settings' && state.session?.role !== 'president') { toast('قسم الإعدادات والنسخ مخصص لرئيس النادي فقط', 'warning'); return; } state.activeTab = t; saveUiState(); render(); },
+        goTab(t) { if (['settings','news','p_news'].includes(t) && state.session?.role !== 'president') { toast(t === 'settings' ? 'قسم الإعدادات والنسخ مخصص لرئيس النادي فقط' : 'أخبار النادي مخصصة لرئيس النادي فقط', 'warning'); return; } state.activeTab = t; saveUiState(); render(); },
         logout() { const token = state.session?.token; if (token) fetch(CBN_API_URL + '/auth/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token } }).catch(() => {}); state.session = null; state.data = normalizeData(buildEmptyData()); saveSession(); render(); },
         selectPosition(code) { state.filters.selectedPos = code; render(); },
         setPosLine(l) { state.filters.posLine = l; render(); },

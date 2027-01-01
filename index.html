@@ -3154,10 +3154,10 @@
                 <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">القدم المفضلة</label><select name="foot" class="field">${['يمنى', 'يسرى', 'كلتاهما'].map(ft => `<option value="${ft}" ${p.foot === ft ? 'selected' : ''}>${ft}</option>`).join('')}</select></div>
                 <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">الطول (سم)</label><input name="height" type="number" class="field num" value="${escapeHtml(p.height)}" /></div>
                 <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">الوزن (كغ)</label><input name="weight" type="number" class="field num" value="${escapeHtml(p.weight)}" /></div>
-                <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">تاريخ الميلاد</label><input name="dob" type="date" class="field num" value="${escapeHtml(p.dob)}" /></div>
+                <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">تاريخ الميلاد</label><input name="dob" type="date" class="field num" value="${escapeHtml(p.dob)}" ${!id ? "required" : ""} /></div>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">ولي الأمر</label><select name="parentId" class="field"><option value="">— غير مرتبط —</option>${state.data.parents.map(par => `<option value="${par.id}" ${p.parentId === par.id ? 'selected' : ''}>${escapeHtml(par.name)}</option>`).join('')}</select></div>
+                <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">ولي الأمر</label><select name="parentId" class="field" ${!id ? "required" : ""}><option value="">— غير مرتبط —</option>${state.data.parents.map(par => `<option value="${par.id}" ${p.parentId === par.id ? 'selected' : ''}>${escapeHtml(par.name)}</option>`).join('')}</select></div>
                 <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">الاشتراك الشهري</label><input name="monthlyFee" type="number" min="0" class="field num" value="${escapeHtml(p.monthlyFee)}" /></div>
                 <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">رقم الرخصة / الفحص</label><input name="licenseNo" class="field num" value="${escapeHtml(p.licenseNo)}" /></div>
               </div>
@@ -3213,7 +3213,7 @@
         if (!w) { toast('اسمح بفتح النوافذ المنبثقة لطباعة البطاقة', 'error'); return; }
         const html = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>بطاقة اللاعب</title><style>@page{size:A5 landscape;margin:8mm}*{box-sizing:border-box}body{font-family:Arial,Tahoma,sans-serif;color:#172033;padding:10px}.card{border:3px solid #e87518;border-radius:16px;overflow:hidden}.head{background:#e87518;color:white;padding:13px 18px;font-weight:bold;display:flex;justify-content:space-between}.body{display:flex;gap:20px;padding:20px;align-items:center}.photo,.placeholder{width:150px;height:170px;object-fit:cover;border-radius:12px;border:2px solid #e87518}.placeholder{background:#eee;display:grid;place-items:center;font-size:60px}.info{flex:1}.name{font-size:27px;margin:0 0 10px}.number{font-size:18px;color:#e87518;font-weight:bold;margin-bottom:12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.item{border:1px solid #ddd;border-radius:8px;padding:8px;font-size:13px}.label{font-size:10px;color:#687386;margin-bottom:4px}.foot{background:#f4f4f4;padding:8px;text-align:center;font-size:11px}@media print{body{padding:0}}</style></head><body><div class="card"><div class="head"><span>شباب النهضة CBN</span><span>بطاقة لاعب</span></div><div class="body">' +
           (photo ? '<img class="photo" src="' + esc(photo) + '">' : '<div class="placeholder">👤</div>') +
-          '<div class="info"><h1 class="name">' + esc(p.name) + '</h1><div class="number">رقم القميص: ' + esc(p.number) + '</div><div class="grid">' +
+          '<div class="info"><h1 class="name">' + esc(p.name) + '</h1><div class="number">الرقم التعريفي: ' + esc(p.serialNumber || "سيُنشأ بعد الحفظ") + '</div><div style="font-size:13px;margin:-6px 0 12px;color:#475569">رقم القميص: ' + esc(p.number) + '</div><div class="grid">' +
           '<div class="item"><div class="label">الفئة</div>' + esc(p.category) + '</div><div class="item"><div class="label">المركز</div>' + esc(pos ? pos.ar + ' (' + pos.code + ')' : p.primaryPos) + '</div>' +
           '<div class="item"><div class="label">تاريخ الميلاد</div>' + esc(p.dob) + '</div><div class="item"><div class="label">القدم المفضلة</div>' + esc(p.foot) + '</div>' +
           '<div class="item"><div class="label">الطول / الوزن</div>' + esc(p.height ? p.height + ' سم' : '—') + ' / ' + esc(p.weight ? p.weight + ' كغ' : '—') + '</div><div class="item"><div class="label">الحالة</div>' + esc(p.status) + '</div></div></div></div><div class="foot">بطاقة تعريف لاعب — شباب النهضة CBN</div></div><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>';
@@ -3235,7 +3235,7 @@
             <div class="space-y-4">
               <div class="p-4 rounded-xl bg-[var(--background)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 class="font-bold text-lg">#${escapeHtml(p.number || '—')} ${escapeHtml(p.name)}</h3>
+                  <h3 class="font-bold text-lg">${escapeHtml(p.serialNumber || '—')} — ${escapeHtml(p.name)}</h3><p class="text-xs text-[var(--muted-foreground)]">رقم القميص: #${escapeHtml(p.number || '—')}</p>
                   <p class="text-xs text-[var(--muted-foreground)]">${pos ? `${pos.code} — ${pos.ar}` : ''} • ${escapeHtml(p.category)} • قدم ${escapeHtml(p.foot)}</p>
                 </div>
                 <span class="px-2.5 py-1 rounded-lg text-xs ${p.status === 'نشط' ? 'badge-success' : 'badge-warning'}">${escapeHtml(p.status)}</span>
@@ -3959,8 +3959,8 @@
         exportCSV(kind) {
           const BOM = '\uFEFF';
           if (kind === 'players') {
-            const h = ['الاسم', 'الرقم', 'المركز الأساسي', 'المراكز الثانوية', 'الفئة', 'القدم', 'الطول', 'الوزن', 'الحالة', 'الاشتراك'];
-            const rows = state.data.players.map(p => [p.name, p.number, p.primaryPos, (p.secondaryPositions || []).join(' / '), p.category, p.foot, p.height, p.weight, p.status, p.monthlyFee]);
+            const h = ['الاسم', 'الرقم التعريفي', 'رقم القميص', 'المركز الأساسي', 'المراكز الثانوية', 'الفئة', 'القدم', 'الطول', 'الوزن', 'الحالة', 'الاشتراك'];
+            const rows = state.data.players.map(p => [p.name, p.serialNumber, p.number, p.primaryPos, (p.secondaryPositions || []).join(' / '), p.category, p.foot, p.height, p.weight, p.status, p.monthlyFee]);
             downloadFile(`cbn-players-${todayISO()}.csv`, BOM + [h, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n'), 'text/csv;charset=utf-8');
           } else {
             const h = ['التاريخ', 'النوع', 'الفئة', 'البيان', 'المبلغ'];

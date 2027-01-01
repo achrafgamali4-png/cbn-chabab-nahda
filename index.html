@@ -692,6 +692,7 @@
 
       function validateAndBindSession() {
         if (!state.session || !state.session.token) { state.session = null; return false; }
+        if (state.session.role === 'president') return true;
         if (state.session.role === 'coach' && state.data.coaches.some(c => c.id === state.session.id)) return true;
         if (state.session.role === 'player' && state.data.players.some(p => p.id === state.session.id)) return true;
         state.session = null;
@@ -716,7 +717,7 @@
             const validTabs = state.session?.role === 'player' ? PLAYER_NAV.map(n => n.id) : COACH_NAV.map(n => n.id);
             if (validTabs.includes(ui.activeTab)) state.activeTab = ui.activeTab;
           }
-          if (ui && (ui.authTab === 'coach' || ui.authTab === 'player')) state.authTab = ui.authTab;
+          if (ui && (ui.authTab === 'coach' || ui.authTab === 'player' || ui.authTab === 'president')) state.authTab = ui.authTab;
         } catch (_) {}
       }
 
@@ -1454,11 +1455,23 @@
       }
 
       // ================= AUTH SCREEN (DUAL LOGIN: COACHES & PLAYERS) =================
+      function renderPresidentLoginForm() {
+        return `
+          <form id="president-login-form" class="space-y-3.5">
+            <div class="p-3 rounded-xl badge-primary text-xs leading-relaxed">بوابة الإدارة العليا. هذه البوابة مخصصة لرئيس النادي فقط.</div>
+            <div><label class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">اسم المستخدم</label><input name="identity" required class="field" autocomplete="username" /></div>
+            <div><label class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">كلمة المرور</label><input name="password" type="password" required class="field" autocomplete="current-password" /></div>
+            <button type="submit" class="w-full py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">دخول الرئيس</button>
+            <p id="auth-err" class="hidden text-xs text-[var(--error)] text-center font-medium"></p>
+          </form>`;
+      }
+
       function renderAuthScreen() {
         // If status could not be reached, fail closed to the normal login screen, never first-coach setup.
         const hasCoaches = state.authMeta ? Boolean(state.authMeta.hasCoaches) : true;
         const hasPlayers = state.authMeta ? Boolean(state.authMeta.hasPlayers) : state.data.players.length > 0;
         const isCoachTab = state.authTab === 'coach';
+        const isPresidentTab = state.authTab === 'president';
 
         return `
           <div class="min-h-screen flex items-center justify-center p-4 bg-[var(--background)]">
@@ -1473,13 +1486,14 @@
               <!-- Login Card -->
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-lg overflow-hidden">
                 <!-- Role Switcher Tabs -->
-                <div class="grid grid-cols-2 border-b border-[var(--border)] bg-[var(--sidebar)]">
+                <div class="grid grid-cols-3 border-b border-[var(--border)] bg-[var(--sidebar)]">
                   <button type="button" onclick="window.__cbn.setAuthTab('coach')" class="py-3 px-3 text-sm font-semibold transition cursor-pointer flex items-center justify-center gap-2 ${isCoachTab ? 'bg-[var(--card)] text-[var(--primary)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">
                     ${ICONS.coaches}<span>دخول المدربين</span>
                   </button>
                   <button type="button" onclick="window.__cbn.setAuthTab('player')" class="py-3 px-3 text-sm font-semibold transition cursor-pointer flex items-center justify-center gap-2 ${!isCoachTab ? 'bg-[var(--card)] text-[var(--primary)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">
                     ${ICONS.players}<span>دخول اللاعبين</span>
                   </button>
+                  <button type="button" onclick="window.__cbn.setAuthTab('president')" class="py-3 px-2 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1 ${isPresidentTab ? 'bg-[var(--card)] text-[var(--primary)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}"><span>دخول الرئيس</span></button>
                 </div>
 
                 <div class="p-5 sm:p-6">
@@ -1538,7 +1552,7 @@
                         </form>
                       </div>
                     `
-                  ) : (
+                  ) : isPresidentTab ? renderPresidentLoginForm() : (
                     hasPlayers ? `
                       <form id="player-login-form" class="space-y-3.5">
                         <div class="p-3 rounded-xl badge-muted text-xs leading-relaxed">
@@ -2610,7 +2624,7 @@
       }
 
       function renderNewsView() {
-        const isCoach = state.session?.role === 'coach';
+        const isCoach = state.session?.role === 'coach' || state.session?.role === 'president';
         return `<div class="max-w-4xl mx-auto space-y-4">
           <div class="rounded-2xl p-4 sm:p-5 border border-[var(--primary)]/40" style="background:color-mix(in srgb,var(--primary) 9%,var(--card))">
             <div class="flex items-center gap-3"><div class="w-11 h-11 rounded-xl flex items-center justify-center badge-primary text-xl">📢</div><div><h2 class="font-extrabold text-lg">أخبار وإعلانات النادي</h2><p class="text-xs text-[var(--muted-foreground)]">كل جديد يهم لاعبي ومدربي شباب النهضة</p></div></div>
@@ -2806,7 +2820,7 @@
 
       // ================= SHELL RENDER =================
       function renderShell() {
-        const isCoach = state.session.role === 'coach';
+        const isCoach = state.session.role === 'coach' || state.session.role === 'president';
         const navItems = isCoach ? COACH_NAV : PLAYER_NAV;
         const userObj = isCoach ? getCoach(state.session.id) : getPlayer(state.session.id);
         const curMeta = navItems.find(n => n.id === state.activeTab) || navItems[0];
@@ -2986,6 +3000,23 @@
             if (!remote.ok) throw new Error('تعذر تحميل بيانات النادي');
             const cloud = await remote.json(); state.data = normalizeData(cloud.data) || state.data; lastCloudUpdatedAt = Number(cloud.updatedAt || 0);
             persistAllBrowserLayers(false); toast('أهلاً بك، ' + (result.user.name || '')); render();
+          } catch (error) { state.session = null; saveSession(); showAuthError(error.message || 'بيانات الدخول غير صحيحة.'); if (submit) submit.disabled = false; }
+        });
+
+        document.getElementById('president-login-form')?.addEventListener('submit', async e => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const submit = e.target.querySelector('button[type="submit"]'); if (submit) submit.disabled = true;
+          try {
+            const response = await fetch(CBN_API_URL + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: 'president', identity: fd.get('identity'), password: fd.get('password') }) });
+            const result = await response.json();
+            if (!response.ok || !result.token || !result.user) throw new Error(result.error || 'تعذر تسجيل الدخول');
+            state.session = { role: 'president', id: result.user.id, token: result.token, expiresAt: result.expiresAt };
+            state.activeTab = 'dashboard'; saveSession();
+            const remote = await fetch(CBN_API_URL + '/data', { cache: 'no-store', headers: { 'Authorization': 'Bearer ' + result.token } });
+            if (!remote.ok) throw new Error('تعذر تحميل بيانات النادي');
+            const cloud = await remote.json(); state.data = normalizeData(cloud.data) || state.data; lastCloudUpdatedAt = Number(cloud.updatedAt || 0);
+            persistAllBrowserLayers(false); toast('مرحباً بك، ' + (result.user.name || 'رئيس النادي')); render();
           } catch (error) { state.session = null; saveSession(); showAuthError(error.message || 'بيانات الدخول غير صحيحة.'); if (submit) submit.disabled = false; }
         });
 

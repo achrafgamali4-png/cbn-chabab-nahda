@@ -1042,106 +1042,93 @@
         return primary || backup || null;
       }
 
-      function loadAll() {
+      async function loadAll() {
         storageState.localOk = probeLocalStorage();
         const localBest = readLocalStorageBest();
-        if (localBest) {
-          state.data = localBest;
-          storageState.lastSavedAt = localBest._meta?.lastSavedAt || (localBest._meta?.updatedAt ? nowTimeLabel(localBest._meta.updatedAt) : '');
-          storageState.lastRestoredFrom = 'المتصفح (localStorage)';
-        } else {
-          state.data = normalizeData(buildEmptyData());
-        }
+        state.data = localBest || normalizeData(buildEmptyData());
         if (storageState.localOk) {
           try {
             const sraw = window.localStorage.getItem(SESSION_KEY);
             if (sraw) {
               const s = JSON.parse(sraw);
-              if (s && s.role && s.id) {
-                state.session = s;
-                validateAndBindSession();
-              }
+              if (s && s.role && s.id) { state.session = s; validateAndBindSession(); }
             }
           } catch (_) {}
         }
-        if (state.session) {
-          state.activeTab = state.session.role === 'player' ? 'p_home' : 'dashboard';
-          loadUiStateFromLocal();
-        } else {
-          loadUiStateFromLocal();
+        loadUiStateFromLocal();
+
+        // The Cloudflare D1 database is the source of truth across devices.
+        try {
+          const response = await fetch(CBN_API_URL + '/data', { cache: 'no-store' });
+          if (!response.ok) throw new Error('Cloud database unavailable');
+          const remote = await response.json();
+          const cloudData = normalizeData(remote.data);
+          if (cloudData) {
+            state.data = cloudData;
+            storageState.lastSavedAt = cloudData._meta?.lastSavedAt || (remote.updatedAt ? nowTimeLabel(remote.updatedAt) : '');
+            storageState.lastRestoredFrom = 'قاعدة بيانات النادي المشتركة';
+            persistAllBrowserLayers(false);
+          } else if (localBest && (hasAnyRecords(localBest) || hasCustomSettings(localBest))) {
+            // First migration only: seed an empty cloud database from an existing local copy.
+            await fetch(CBN_API_URL + '/data', {
+              method: 'PUT', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ data: localBest })
+            });
+          }
+        } catch (error) {
+          storageState.error = String(error?.message || 'cloud sync error');
+          toast('تعذر الاتصال بقاعدة بيانات النادي. تحقق من الإنترنت.', 'warning');
         }
 
-        // Async multi-layer reconciliation (IndexedDB primary/backup + Cache Storage + Snapshots + Local file)
-        Promise.all([
-          idbGet(STORAGE_KEY),
-          idbGet(STORAGE_KEY_BAK),
-          cacheGet(),
-          refreshSnapshotsList()
-        ]).then(([idbMain, idbBak, cacheData, snaps]) => {
-          const candidates = [
-            { data: normalizeData(idbMain), label: 'قاعدة البيانات المحلية (IndexedDB)' },
-            { data: normalizeData(idbBak), label: 'النسخة الاحتياطية (IndexedDB)' },
-            { data: normalizeData(cacheData), label: 'الذاكرة المحلية (Cache)' }
-          ];
-          if (snaps && snaps.length && !hasAnyRecords(state.data) && !idbMain && !idbBak) {
-            candidates.push({ data: normalizeData(snaps[0].data), label: 'أحدث نقطة استعادة تلقائية' });
+        const sessionPromise = !state.session ? idbGet(SESSION_KEY) : Promise.resolve(null);
+        sessionPromise.then(savedSess => {
+          if (savedSess && !state.session) {
+            state.session = savedSess;
+            if (validateAndBindSession()) state.activeTab = state.session.role === 'player' ? 'p_home' : 'dashboard';
           }
-          let best = state.data;
-          let bestLabel = '';
-          const bootSeq = localMutationSeq;
-          for (const c of candidates) {
-            if (!c.data) continue;
-            // Never overwrite edits made since boot unless the stored copy has a strictly newer timestamp
-            if (bootSeq > 0 && Number(c.data._meta?.updatedAt || 0) <= Number(best._meta?.updatedAt || 0)) continue;
-            if (isCandidateNewer(c.data, best)) {
-              best = c.data;
-              bestLabel = c.label;
-            }
-          }
-          let changed = false;
-          if (best !== state.data) {
-            state.data = best;
-            storageState.lastSavedAt = best._meta?.lastSavedAt || (best._meta?.updatedAt ? nowTimeLabel(best._meta.updatedAt) : '');
-            storageState.lastRestoredFrom = bestLabel;
-            persistAllBrowserLayers(false);
-            changed = true;
-          } else if (hasAnyRecords(state.data) || hasCustomSettings(state.data)) {
-            // Ensure all layers hold the latest copy
-            persistAllBrowserLayers(false);
-          }
-
-          // Restore session from IndexedDB if missing
-          const sessionPromise = !state.session ? idbGet(SESSION_KEY) : Promise.resolve(null);
-          return sessionPromise.then(savedSess => {
-            if (savedSess && !state.session) {
-              state.session = savedSess;
-              if (validateAndBindSession()) {
-                state.activeTab = state.session.role === 'player' ? 'p_home' : 'dashboard';
-                changed = true;
-                if (storageState.localOk) {
-                  try { window.localStorage.setItem(SESSION_KEY, JSON.stringify(state.session)); } catch (_) {}
-                }
-              }
-            }
-            if (changed) {
-              validateAndBindSession();
-              render();
-              if (bestLabel && (hasAnyRecords() || hasCustomSettings())) {
-                toast(`تمت استعادة بياناتك المحفوظة تلقائياً من ${bestLabel} ✓`);
-              }
-            } else if (state.activeTab === 'settings' && document.getElementById('modal-root')?.classList.contains('hidden') && !document.activeElement?.matches?.('input,select,textarea')) {
-              render();
-            } else {
-              updateSaveIndicators();
-            }
+          validateAndBindSession();
+          if (state.session) state.activeTab = state.session.role === 'player' ? 'p_home' : (state.activeTab || 'dashboard');
+          persistAllBrowserLayers(false);
+          render();
+          updateSaveIndicators();
+        }).catch(() => {});
+        Promise.all([idbGet(STORAGE_KEY), idbGet(STORAGE_KEY_BAK), cacheGet(), refreshSnapshotsList()])
+          .finally(() => {
+            requestPersistentStorage(false);
+            initLinkedFileHandle();
           });
-        }).catch(() => {}).finally(() => {
-          requestPersistentStorage(false);
-          initLinkedFileHandle();
-        });
       }
 
-      let warnedNoStorage = false;
+      const CBN_API_URL = 'https://cbn-api.bouskoura.workers.dev';
+      let cloudSaveTimer = null;
+      let cloudSaveInFlight = false;
+      function scheduleCloudSave() {
+        clearTimeout(cloudSaveTimer);
+        cloudSaveTimer = setTimeout(async () => {
+          if (cloudSaveInFlight) { scheduleCloudSave(); return; }
+          cloudSaveInFlight = true;
+          try {
+            const response = await fetch(CBN_API_URL + '/data', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ data: state.data })
+            });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            storageState.lastSavedAt = nowTimeLabel(Date.now());
+            storageState.dirty = false;
+            updateSaveIndicators();
+          } catch (error) {
+            storageState.dirty = true;
+            storageState.error = String(error?.message || 'cloud save failed');
+            toast('لم يتم حفظ التغيير في السحابة. أعد المحاولة بعد التحقق من الاتصال.', 'warning');
+            updateSaveIndicators();
+          } finally {
+            cloudSaveInFlight = false;
+          }
+        }, 450);
+      }
+
+            let warnedNoStorage = false;
       function saveData(options = {}) {
         localMutationSeq++;
         const now = Date.now();
@@ -1155,6 +1142,7 @@
         storageState.savingNow = true;
         storageState.lastSavedAt = timeStr;
         const savedLocal = persistAllBrowserLayers(true);
+        scheduleCloudSave();
         storageState.savingNow = false;
         if (savedLocal) {
           storageState.dirty = Boolean(storageState.fileHandle && storageState.filePermission === 'granted' && fileSyncPending);

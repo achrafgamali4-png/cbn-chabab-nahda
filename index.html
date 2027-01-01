@@ -3378,7 +3378,7 @@
                 name: fd.get('name').trim(),
                 number: Number(fd.get('number') || 0),
                 username: fd.get('username').trim().toLowerCase(),
-                pinHash: pinRaw ? await hashSecret(pinRaw) : (id ? p.pinHash : ''),
+                pinHash: pinRaw ? await hashSecret(pinRaw) : (id ? p.pinHash : ''),\n                pinSalt: pinRaw ? '' : (id ? (p.pinSalt || '') : ''),\n                pinKdfHash: pinRaw ? '' : (id ? (p.pinKdfHash || '') : ''),
                 category: chosenCategory,
                 primaryPos: fd.get('primaryPos'),
                 secondaryPositions: fd.getAll('secondaryPositions').filter(x => x !== fd.get('primaryPos')),
@@ -3505,7 +3505,7 @@
               const f = document.getElementById('coa-form'); if (!f.reportValidity()) return;
               const fd = new FormData(f);
               const pw = String(fd.get('password') || '');
-              const obj = { id: id || uid('coa'), name: fd.get('name').trim(), role: fd.get('role'), license: fd.get('license').trim(), phone: fd.get('phone').trim(), username: fd.get('username').trim().toLowerCase(), passwordHash: pw ? await hashSecret(pw) : c.passwordHash, salary: Number(fd.get('salary') || 0), status: c.status || 'نشط', joinDate: c.joinDate || todayISO(), categories: fd.getAll('categories'), isAdmin: c.isAdmin || false };
+              const obj = { id: id || uid('coa'), name: fd.get('name').trim(), role: fd.get('role'), license: fd.get('license').trim(), phone: fd.get('phone').trim(), username: fd.get('username').trim().toLowerCase(), passwordHash: pw ? await hashSecret(pw) : c.passwordHash, passwordSalt: pw ? '' : (c.passwordSalt || ''), passwordKdfHash: pw ? '' : (c.passwordKdfHash || ''), salary: Number(fd.get('salary') || 0), status: c.status || 'نشط', joinDate: c.joinDate || todayISO(), categories: fd.getAll('categories'), isAdmin: c.isAdmin || false };
               if (id) state.data.coaches[state.data.coaches.findIndex(x => x.id === id)] = obj; else state.data.coaches.push(obj);
               saveData(); toast('تم حفظ حساب المدرب'); closeModal(); render();
             });

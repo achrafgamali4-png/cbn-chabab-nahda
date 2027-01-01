@@ -1078,17 +1078,20 @@
         cloudSaveTimer = setTimeout(async () => {
           if (cloudSaveInFlight) { scheduleCloudSave(); return; }
           cloudSaveInFlight = true;
+          const saveSeq = localMutationSeq;
           try {
+            const payload = JSON.stringify({ data: state.data });
             const response = await fetch(CBN_API_URL + '/data', {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ data: state.data })
+              body: payload
             });
             if (!response.ok) throw new Error('HTTP ' + response.status);
             const saved = await response.json();
             lastCloudUpdatedAt = Number(saved.updatedAt || Date.now());
             storageState.lastSavedAt = nowTimeLabel(Date.now());
-            storageState.dirty = false;
+            storageState.dirty = saveSeq !== localMutationSeq;
+            if (storageState.dirty) scheduleCloudSave();
             updateSaveIndicators();
           } catch (error) {
             storageState.dirty = true;
@@ -1121,7 +1124,6 @@
         } else {
           maybeAutoSnapshot();
         }
-        scheduleLinkedFileSync();
         updateSaveIndicators();
       }
       function saveSession() {

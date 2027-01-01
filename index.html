@@ -2801,7 +2801,7 @@
         const navItems = isCoach ? COACH_NAV : PLAYER_NAV;
         const userObj = isCoach ? getCoach(state.session.id) : getPlayer(state.session.id);
         const curMeta = navItems.find(n => n.id === state.activeTab) || navItems[0];
-        const primaryNav = navItems.filter(n => n.id === 'dashboard');
+        const primaryNav = navItems.filter(n => n.id === (isCoach ? 'dashboard' : 'p_home'));
         const extraNav = navItems.filter(n => n.id !== 'dashboard');
         const navButton = (it, mobile = false) => mobile
           ? `<button type="button" onclick="window.__cbn.goTab('${it.id}')" class="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${state.activeTab === it.id ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]'}">${it.label}</button>`

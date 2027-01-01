@@ -3442,7 +3442,13 @@
       }
 
       function openTrainingModal(id = null) {
-        const tr = id ? state.data.trainings.find(x => x.id === id) : { title: '', category: 'U15', coachId: state.session.id, date: todayISO(), startTime: '17:00', endTime: '18:30', field: '', focus: SESSION_FOCUS[0], intensity: 'متوسطة', objective: '', drills: [], notes: '', attendance: {}, rsvp: {} };
+        const isCoach = state.session?.role === 'coach';
+        const coach = isCoach ? state.data.coaches.find(x => x.id === state.session.id) : null;
+        const allowedCategories = isCoach ? (coach?.categories || []) : CATEGORIES;
+        if (isCoach && !allowedCategories.length) return toast('لم يحدد الرئيس فئة لحسابك بعد', 'error');
+        const existing = id ? state.data.trainings.find(x => x.id === id) : null;
+        if (id && (!existing || (isCoach && (!coachCanAccessCategory(existing.category) || existing.coachId !== state.session.id)))) return toast('يمكنك تعديل حصص فئتك التي أنشأتها فقط', 'error');
+        const tr = existing || { title: '', category: isCoach ? allowedCategories[0] : 'U15', coachId: state.session.id, date: todayISO(), startTime: '17:00', endTime: '18:30', field: '', focus: SESSION_FOCUS[0], intensity: 'متوسطة', objective: '', drills: [], notes: '', attendance: {}, rsvp: {} };
         const tempDrills = (tr.drills || []).map(d => ({ ...d }));
 
         function renderDrillsUI() {
@@ -3492,7 +3498,9 @@
             document.getElementById('save-tr').addEventListener('click', () => {
               const f = document.getElementById('tr-form'); if (!f.reportValidity()) return;
               const fd = new FormData(f);
-              const obj = { id: id || uid('tr'), title: fd.get('title').trim(), category: fd.get('category'), focus: fd.get('focus'), intensity: fd.get('intensity'), date: fd.get('date'), startTime: fd.get('startTime'), endTime: fd.get('endTime'), field: fd.get('field').trim(), coachId: fd.get('coachId'), objective: fd.get('objective').trim(), drills: tempDrills.filter(d => d.name.trim()), notes: fd.get('notes').trim(), attendance: tr.attendance || {}, rsvp: tr.rsvp || {} };
+              const selectedCategory = isCoach ? allowedCategories[0] : fd.get('category');
+              if (isCoach && id && tr.coachId !== state.session.id) return toast('لا يمكنك تعديل حصة مدرب آخر', 'error');
+              const obj = { id: id || uid('tr'), title: fd.get('title').trim(), category: selectedCategory, focus: fd.get('focus'), intensity: fd.get('intensity'), date: fd.get('date'), startTime: fd.get('startTime'), endTime: fd.get('endTime'), field: fd.get('field').trim(), coachId: isCoach ? state.session.id : fd.get('coachId'), objective: fd.get('objective').trim(), drills: tempDrills.filter(d => d.name.trim()), notes: fd.get('notes').trim(), attendance: tr.attendance || {}, rsvp: tr.rsvp || {} };
               if (id) state.data.trainings[state.data.trainings.findIndex(x => x.id === id)] = obj; else state.data.trainings.unshift(obj);
               saveData(); toast('تم حفظ الحصة التدريبية'); closeModal(); render();
             });
@@ -3526,7 +3534,13 @@
       }
 
       function openMatchModal(id = null) {
-        const m = id ? state.data.matches.find(x => x.id === id) : { opponent: '', competition: 'ودية', homeAway: 'داخل الديار', category: 'U15', coachId: state.session.id, date: todayISO(), time: '11:00', field: '', status: 'مجدولة', ourScore: 0, oppScore: 0, lineup: [], bench: [], events: [], notes: '' };
+        const isCoach = state.session?.role === 'coach';
+        const coach = isCoach ? state.data.coaches.find(x => x.id === state.session.id) : null;
+        const allowedCategories = isCoach ? (coach?.categories || []) : CATEGORIES;
+        if (isCoach && !allowedCategories.length) return toast('لم يحدد الرئيس فئة لحسابك بعد', 'error');
+        const existing = id ? state.data.matches.find(x => x.id === id) : null;
+        if (id && (!existing || (isCoach && (!coachCanAccessCategory(existing.category) || existing.coachId !== state.session.id)))) return toast('يمكنك تعديل مباريات فئتك التي أنشأتها فقط', 'error');
+        const m = existing || { opponent: '', competition: 'ودية', homeAway: 'داخل الديار', category: isCoach ? allowedCategories[0] : 'U15', coachId: state.session.id, date: todayISO(), time: '11:00', field: '', status: 'مجدولة', ourScore: 0, oppScore: 0, lineup: [], bench: [], events: [], notes: '' };
         openModal({
           title: id ? 'تعديل المباراة' : 'جدولة مباراة جديدة',
           bodyHtml: `<form id="mt-form" class="space-y-3"><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs text-[var(--muted-foreground)] mb-1">الفريق المنافس *</label><input name="opponent" required class="field" value="${escapeHtml(m.opponent)}" /></div><div><label class="block text-xs text-[var(--muted-foreground)] mb-1">المسابقة / نوع المباراة</label><input name="competition" class="field" value="${escapeHtml(m.competition)}" placeholder="البطولة / ودية / كأس" /></div></div><div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><div><label class="block text-xs text-[var(--muted-foreground)] mb-1">الفئة</label><select name="category" class="field">${CATEGORIES.map(c => `<option ${m.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div><div><label class="block text-xs text-[var(--muted-foreground)] mb-1">مكان اللعب</label><select name="homeAway" class="field"><option ${m.homeAway === 'داخل الديار' ? 'selected' : ''}>داخل الديار</option><option ${m.homeAway === 'خارج الديار' ? 'selected' : ''}>خارج الديار</option><option ${m.homeAway === 'ملعب محايد' ? 'selected' : ''}>ملعب محايد</option></select></div><div><label class="block text-xs text-[var(--muted-foreground)] mb-1">الحالة</label><select name="status" class="field">${MATCH_STATUSES.map(s => `<option ${m.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-3"><div><label class="block text-xs text-[var(--muted-foreground)] mb-1">التاريخ</label><input name="date" type="date" class="field num" value="${escapeHtml(m.date)}" /></div><div><label class="block text-xs text-[var(--muted-foreground)] mb-1">الوقت</label><input name="time" type="time" class="field num" value="${escapeHtml(m.time)}" /></div><div><label class="block text-xs text-[var(--muted-foreground)] mb-1">أهدافنا</label><input name="ourScore" type="number" min="0" class="field num" value="${escapeHtml(m.ourScore)}" /></div><div><label class="block text-xs text-[var(--muted-foreground)] mb-1">أهداف المنافس</label><input name="oppScore" type="number" min="0" class="field num" value="${escapeHtml(m.oppScore)}" /></div></div><div><label class="block text-xs text-[var(--muted-foreground)] mb-1">الملعب</label><input name="field" class="field" value="${escapeHtml(m.field)}" /></div><div><label class="block text-xs text-[var(--muted-foreground)] mb-1">ملاحظات فنية</label><textarea name="notes" rows="2" class="field">${escapeHtml(m.notes)}</textarea></div></form>`,
@@ -3535,7 +3549,9 @@
             document.getElementById('save-mt').addEventListener('click', () => {
               const f = document.getElementById('mt-form'); if (!f.reportValidity()) return;
               const fd = new FormData(f);
-              const obj = { id: id || uid('mt'), opponent: fd.get('opponent').trim(), competition: fd.get('competition').trim(), category: fd.get('category'), homeAway: fd.get('homeAway'), status: fd.get('status'), date: fd.get('date'), time: fd.get('time'), ourScore: Number(fd.get('ourScore') || 0), oppScore: Number(fd.get('oppScore') || 0), field: fd.get('field').trim(), notes: fd.get('notes').trim(), lineup: m.lineup || [], bench: m.bench || [], events: m.events || [], coachId: m.coachId || state.session.id };
+              const selectedCategory = isCoach ? allowedCategories[0] : fd.get('category');
+              if (isCoach && id && m.coachId !== state.session.id) return toast('لا يمكنك تعديل مباراة مدرب آخر', 'error');
+              const obj = { id: id || uid('mt'), opponent: fd.get('opponent').trim(), competition: fd.get('competition').trim(), category: selectedCategory, homeAway: fd.get('homeAway'), status: fd.get('status'), date: fd.get('date'), time: fd.get('time'), ourScore: Number(fd.get('ourScore') || 0), oppScore: Number(fd.get('oppScore') || 0), field: fd.get('field').trim(), notes: fd.get('notes').trim(), lineup: m.lineup || [], bench: m.bench || [], events: m.events || [], coachId: isCoach ? state.session.id : (m.coachId || state.session.id) };
               if (id) state.data.matches[state.data.matches.findIndex(x => x.id === id)] = obj; else state.data.matches.unshift(obj);
               saveData(); toast('تم حفظ المباراة'); closeModal(); render();
             });
@@ -4003,9 +4019,9 @@
         deleteCoach(id) { if (state.session?.role !== 'president') return toast('إدارة المدربين متاحة للرئيس فقط', 'error'); const coach = getCoach(id); if (!coach) return; confirmAction(`حذف حساب المدرب ${coach.name}؟ سيفقد إمكانية الدخول بعد حفظ التغيير.`, () => { state.data.coaches = state.data.coaches.filter(x => x.id !== id); saveData(); toast('تم حذف حساب المدرب'); render(); }); },
         payCoachSalary(id) { const c = getCoach(id); if (!c) return; state.data.transactions.unshift({ id: uid('tx'), type: 'expense', category: 'رواتب المدربين والطاقم', amount: Number(c.salary), date: todayISO(), title: `راتب ${monthLabel(getCurrentMonthKey())} - ${c.name}`, notes: c.role }); saveData(); toast('تم تسجيل صرف الراتب'); render(); },
         openTrainingModal, openAttendanceModal,
-        deleteTraining(id) { confirmAction('حذف الحصة التدريبية؟', () => { state.data.trainings = state.data.trainings.filter(x => x.id !== id); saveData(); toast('تم الحذف'); render(); }); },
+        deleteTraining(id) { const item = state.data.trainings.find(x => x.id === id); if (!item || (state.session?.role === 'coach' && (!coachCanAccessCategory(item.category) || item.coachId !== state.session.id))) return toast('يمكنك حذف حصص فئتك التي أنشأتها فقط', 'error'); confirmAction('حذف الحصة التدريبية؟', () => { state.data.trainings = state.data.trainings.filter(x => x.id !== id); saveData(); toast('تم الحذف'); render(); }); },
         openMatchModal, openMatchSquadModal, printMatchSheet,
-        deleteMatch(id) { confirmAction('حذف المباراة؟', () => { state.data.matches = state.data.matches.filter(x => x.id !== id); saveData(); toast('تم الحذف'); render(); }); },
+        deleteMatch(id) { const item = state.data.matches.find(x => x.id === id); if (!item || (state.session?.role === 'coach' && (!coachCanAccessCategory(item.category) || item.coachId !== state.session.id))) return toast('يمكنك حذف مباريات فئتك التي أنشأتها فقط', 'error'); confirmAction('حذف المباراة؟', () => { state.data.matches = state.data.matches.filter(x => x.id !== id); saveData(); toast('تم الحذف'); render(); }); },
         changeEvalMonth(d) { state.filters.evalMonth = shiftMonth(state.filters.evalMonth, d); render(); },
         selectEvalPlayer(pid) { state.filters.evalSelectedPlayer = pid; render(); },
         openEvalModal, printPlayerReport,

@@ -39,6 +39,9 @@
     }
 
     * { box-sizing: border-box; }
+    html { min-height: 100%; scroll-behavior: auto; }
+    body { min-height: 100svh; overscroll-behavior-y: none; }
+    #root { min-height: 100svh; }
 
     body {
       font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Tahoma, Arial, "Noto Sans Arabic", sans-serif;
@@ -291,6 +294,7 @@
 
       const COACH_NAV = [
         { id: 'dashboard', label: 'لوحة التحكم', subtitle: 'نظرة شاملة وخطة البدء السريع لفريق شباب النهضة CBN', icon: ICONS.dashboard },
+        { id: 'news', label: 'أخبار وإعلانات النادي', subtitle: 'نشر الأخبار والإعلانات للاعبين والمدربين', icon: ICONS.dashboard },
         { id: 'positions', label: 'خريطة المراكز الدقيقة', subtitle: 'جميع مراكز كرة القدم الـ 21 مع الشرح التكتيكي وتوزيع اللاعبين', icon: ICONS.pitch },
         { id: 'players', label: 'اللاعبون', subtitle: 'الملفات الفردية، المراكز الأساسية والثانوية، الإحصائيات ورموز الدخول', icon: ICONS.players },
         { id: 'parents', label: 'أولياء الأمور', subtitle: 'دليل الآباء والأوصياء وربطهم بالأبناء وسجل التواصل', icon: ICONS.parents },
@@ -304,6 +308,7 @@
       ];
 
       const PLAYER_NAV = [
+        { id: 'p_news', label: 'أخبار النادي', subtitle: 'آخر إعلانات وأخبار المدربين', icon: ICONS.dashboard },
         { id: 'p_home', label: 'بطاقتي وملفي', subtitle: 'معلوماتك الشخصية، مراكزك الدقيقة وإحصائياتك للموسم', icon: ICONS.players },
         { id: 'p_schedule', label: 'تدريباتي ومبارياتي', subtitle: 'المواعيد القادمة، تعليمات المدرب وتأكيد الحضور', icon: ICONS.sessions },
         { id: 'p_evals', label: 'تقييماتي وتطوري', subtitle: 'درجاتك الشهرية، الرسم الراداري وتوصيات المدرب', icon: ICONS.evaluations },
@@ -332,7 +337,8 @@
           subscriptions: {}, // { 'YYYY-MM': { playerId: { status, paidAmount, date, note } } }
           transactions: [], // {id, type, category, amount, date, title, refPlayerId, notes}
           equipment: [],    // {id, name, category, good, damaged, total, note}
-          injuries: []      // {id, playerId, type, severity, status, date, returnDate, note}
+          injuries: [],     // {id, playerId, type, severity, status, date, returnDate, note}
+          news: []           // {id,title,body,imageUrl,linkUrl,authorId,authorName,createdAt,pinned}
         };
       }
 
@@ -616,6 +622,7 @@
           transactions: Array.isArray(raw.transactions) ? raw.transactions : [],
           equipment: Array.isArray(raw.equipment) ? raw.equipment : [],
           injuries: Array.isArray(raw.injuries) ? raw.injuries : [],
+          news: Array.isArray(raw.news) ? raw.news : [],
           _meta: {
             updatedAt: Number(raw._meta?.updatedAt || 0),
             version: Number(raw._meta?.version || 0),
@@ -2445,9 +2452,92 @@
       }
 
       // ================= PLAYER PORTAL VIEWS =================
+
+      function safeWebUrl(value) {
+        const raw = String(value || '').trim();
+        if (!raw) return '';
+        try { const u = new URL(raw); return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : ''; } catch (_) { return ''; }
+      }
+
+      function renderNewsCards(limit = 0, manage = false) {
+        const items = [...(state.data.news || [])].sort((a,b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || Number(b.createdAt || 0) - Number(a.createdAt || 0));
+        const shown = limit ? items.slice(0, limit) : items;
+        if (!shown.length) return emptyStateCard({icon: ICONS.dashboard, title:'لا توجد أخبار حالياً', desc:'ستظهر هنا أخبار النادي وإعلانات المدربين فور نشرها.'});
+        return shown.map(n => {
+          const img = safeWebUrl(n.imageUrl);
+          const link = safeWebUrl(n.linkUrl);
+          const date = n.createdAt ? new Date(Number(n.createdAt)).toLocaleString('ar-MA') : '';
+          return `
+            <article class="rounded-2xl border border-[var(--primary)]/40 bg-[var(--card)] shadow-sm overflow-hidden">
+              <div class="h-1.5" style="background:var(--primary)"></div>
+              ${img ? `<img src="${escapeHtml(img)}" alt="" loading="lazy" class="w-full max-h-72 object-cover bg-[var(--background)]" referrerpolicy="no-referrer" />` : ''}
+              <div class="p-4 sm:p-5 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2"><span class="badge-primary px-2.5 py-1 rounded-lg text-[11px] font-bold">${n.pinned ? 'إعلان مهم' : 'أخبار النادي'}</span><span class="text-[11px] text-[var(--muted-foreground)]">${escapeHtml(date)}</span></div>
+                  ${manage ? `<div class="flex gap-2"><button type="button" data-news-edit="${escapeHtml(n.id)}" class="text-xs font-semibold text-[var(--primary)]">تعديل</button><button type="button" data-news-delete="${escapeHtml(n.id)}" class="text-xs font-semibold text-[var(--error)]">حذف</button></div>` : ''}
+                </div>
+                <h3 class="font-extrabold text-base sm:text-lg leading-snug">${escapeHtml(n.title || '')}</h3>
+                <p class="text-sm leading-7 whitespace-pre-wrap">${escapeHtml(n.body || '')}</p>
+                ${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold">فتح الرابط المرفق ↗</a>` : ''}
+                <div class="text-[11px] text-[var(--muted-foreground)]">نشر بواسطة: ${escapeHtml(n.authorName || 'طاقم التدريب')}</div>
+              </div>
+            </article>`;
+        }).join('');
+      }
+
+      function renderNewsHighlights() {
+        const items = [...(state.data.news || [])].sort((a,b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || Number(b.createdAt || 0) - Number(a.createdAt || 0));
+        if (!items.length) return '';
+        const n = items[0], img = safeWebUrl(n.imageUrl);
+        return `<button type="button" onclick="window.__cbn.goTab('p_news')" class="w-full text-right rounded-2xl border-2 border-[var(--primary)] bg-[var(--card)] overflow-hidden shadow-sm mb-4">
+          <div class="px-4 py-2 flex items-center justify-between gap-2" style="background:color-mix(in srgb,var(--primary) 14%,var(--card))"><span class="text-xs font-extrabold text-[var(--primary)]">📢 ${n.pinned ? 'إعلان مهم من النادي' : 'آخر أخبار النادي'}</span><span class="text-[11px] font-bold">عرض الكل ←</span></div>
+          <div class="p-3 flex items-center gap-3">${img ? `<img src="${escapeHtml(img)}" alt="" class="w-16 h-16 rounded-xl object-cover shrink-0" loading="lazy"/>` : ''}<span class="font-bold text-sm leading-6 line-clamp-2">${escapeHtml(n.title || '')}</span></div>
+        </button>`;
+      }
+
+      function renderNewsView() {
+        const isCoach = state.session?.role === 'coach';
+        return `<div class="max-w-4xl mx-auto space-y-4">
+          <div class="rounded-2xl p-4 sm:p-5 border border-[var(--primary)]/40" style="background:color-mix(in srgb,var(--primary) 9%,var(--card))">
+            <div class="flex items-center gap-3"><div class="w-11 h-11 rounded-xl flex items-center justify-center badge-primary text-xl">📢</div><div><h2 class="font-extrabold text-lg">أخبار وإعلانات النادي</h2><p class="text-xs text-[var(--muted-foreground)]">كل جديد يهم لاعبي ومدربي شباب النهضة</p></div></div>
+            ${isCoach ? '<button type="button" id="add-news-btn" class="mt-4 px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold">+ نشر خبر جديد</button>' : ''}
+          </div>
+          <div class="space-y-4">${renderNewsCards(0,isCoach)}</div>
+        </div>`;
+      }
+
+      function openNewsModal(id = null) {
+        const old = id ? (state.data.news || []).find(x => x.id === id) : null;
+        if (id && !old) return;
+        const n = old || {title:'',body:'',imageUrl:'',linkUrl:'',pinned:false};
+        openModal({
+          title: id ? 'تعديل الخبر' : 'نشر خبر جديد',
+          bodyHtml: `<form id="news-form" class="space-y-3">
+            <div><label class="block text-xs font-semibold mb-1">عنوان الخبر *</label><input name="title" required maxlength="120" class="field" value="${escapeHtml(n.title)}" placeholder="مثال: موعد التدريب القادم"/></div>
+            <div><label class="block text-xs font-semibold mb-1">تفاصيل الخبر *</label><textarea name="body" required rows="5" maxlength="4000" class="field" placeholder="اكتب الإعلان أو الخبر هنا...">${escapeHtml(n.body)}</textarea></div>
+            <div><label class="block text-xs font-semibold mb-1">رابط صورة (اختياري)</label><input name="imageUrl" type="url" class="field" dir="ltr" value="${escapeHtml(n.imageUrl || '')}" placeholder="https://..."/></div>
+            <p class="text-[11px] text-[var(--muted-foreground)]">ضع رابط صورة مباشر يبدأ بـ https:// حتى تظهر الصورة داخل الخبر.</p>
+            <div><label class="block text-xs font-semibold mb-1">رابط إضافي (اختياري)</label><input name="linkUrl" type="url" class="field" dir="ltr" value="${escapeHtml(n.linkUrl || '')}" placeholder="https://..."/></div>
+            <label class="flex items-center gap-2 text-sm"><input name="pinned" type="checkbox" ${n.pinned ? 'checked' : ''}/> تثبيت الخبر كإعلان مهم في أعلى القائمة</label>
+          </form>`,
+          footerHtml: `<button type="button" onclick="window.__cbn.closeModal()" class="px-4 py-2 rounded-lg text-xs border border-[var(--border)]">إلغاء</button><button type="button" id="save-news-btn" class="px-4 py-2 rounded-lg text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)]">نشر وحفظ</button>`,
+          onOpen: () => document.getElementById('save-news-btn').addEventListener('click', () => {
+            const form = document.getElementById('news-form'); if (!form.reportValidity()) return;
+            const fd = new FormData(form), imageUrl = safeWebUrl(fd.get('imageUrl')), linkUrl = safeWebUrl(fd.get('linkUrl'));
+            if (String(fd.get('imageUrl') || '').trim() && !imageUrl) return toast('رابط الصورة غير صالح. استخدم رابط http أو https.', 'warning');
+            if (String(fd.get('linkUrl') || '').trim() && !linkUrl) return toast('الرابط الإضافي غير صالح.', 'warning');
+            const item = {id: old?.id || uid('news'), title:String(fd.get('title')).trim(), body:String(fd.get('body')).trim(), imageUrl, linkUrl, pinned:fd.get('pinned') === 'on', authorId:old?.authorId || state.session.id, authorName:old?.authorName || (state.data.coaches.find(c=>c.id===state.session.id)?.name || 'مدرب'), createdAt:old?.createdAt || Date.now(), updatedAt:Date.now()};
+            if (!state.data.news) state.data.news = [];
+            if (old) state.data.news[state.data.news.findIndex(x=>x.id===old.id)] = item; else state.data.news.unshift(item);
+            saveData(); closeModal(); toast(old ? 'تم تحديث الخبر' : 'تم نشر الخبر لجميع المستخدمين'); render();
+          })
+        });
+      }
+
       function renderPlayerPortalTab(me) {
         const cm = getCurrentMonthKey();
         if (state.activeTab === 'p_positions') return renderPositionsView([me]);
+        if (state.activeTab === 'p_news') return renderNewsView();
 
         if (state.activeTab === 'p_schedule') {
           const myTrainings = state.data.trainings.filter(t => t.category === me.category).sort((a, b) => (b.date + b.startTime).localeCompare(a.date + a.startTime));
@@ -2600,6 +2690,7 @@
         if (isCoach) {
           switch (state.activeTab) {
             case 'dashboard': mainHtml = renderCoachDashboard(); break;
+            case 'news': mainHtml = renderNewsView(); break;
             case 'positions': mainHtml = renderPositionsView(); break;
             case 'players': mainHtml = renderPlayers(); break;
             case 'parents': mainHtml = renderParents(); break;
@@ -2614,6 +2705,7 @@
           }
         } else {
           mainHtml = renderPlayerPortalTab(userObj);
+          if (state.activeTab !== 'p_news') mainHtml = renderNewsHighlights() + mainHtml;
         }
 
         return `
@@ -2780,6 +2872,9 @@
 
       function bindViewEvents() {
         const bind = (id, ev, fn) => document.getElementById(id)?.addEventListener(ev, fn);
+        bind('add-news-btn', 'click', () => openNewsModal());
+        document.querySelectorAll('[data-news-edit]').forEach(b => b.addEventListener('click', () => openNewsModal(b.dataset.newsEdit)));
+        document.querySelectorAll('[data-news-delete]').forEach(b => b.addEventListener('click', () => confirmAction('هل تريد حذف هذا الخبر نهائياً؟', () => { state.data.news = (state.data.news || []).filter(n => n.id !== b.dataset.newsDelete); saveData(); toast('تم حذف الخبر'); render(); }, 'حذف الخبر')));
         bind('ply-search', 'input', e => { state.filters.playerSearch = e.target.value; renderKeepFocus('ply-search'); });
         bind('ply-cat', 'change', e => { state.filters.playerCat = e.target.value; render(); });
         bind('ply-line', 'change', e => { state.filters.playerLine = e.target.value; render(); });
@@ -3714,12 +3809,14 @@
             if (!remote.data || remoteTime <= lastCloudUpdatedAt) return;
             const next = normalizeData(remote.data);
             if (!next) return;
+            const scrollY = window.scrollY;
             state.data = next;
             lastCloudUpdatedAt = remoteTime;
             storageState.lastSavedAt = next._meta?.lastSavedAt || nowTimeLabel(remoteTime);
             storageState.lastRestoredFrom = 'قاعدة بيانات النادي المشتركة';
             validateAndBindSession();
             render();
+            requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'instant' }));
             updateSaveIndicators();
           } catch (_) {}
         }, 6000);

@@ -2293,7 +2293,7 @@
                         ${activePlayers.map(p => {
                           const r = getSubRecord(m, p.id);
                           const b = r.status === 'paid' ? ['مدفوع', 'badge-success'] : r.status === 'partial' ? ['جزئي', 'badge-warning'] : r.status === 'exempt' ? ['معفي', 'badge-muted'] : ['متأخر', 'badge-error'];
-                          const remaining = Math.max(0, Number(p.monthlyFee || 0) - Number(r.paidAmount || 0));
+                          const remaining = r.status === 'exempt' ? 0 : Math.max(0, Number(p.monthlyFee || 0) - Number(r.paidAmount || 0));
                           return `<tr class="row-hover"><td class="py-3 px-4 font-semibold">${escapeHtml(p.name)}</td><td class="py-3 px-4 num">${fmtMoney(p.monthlyFee)}</td><td class="py-3 px-4 num font-semibold">${fmtMoney(r.paidAmount)}</td><td class="py-3 px-4 num font-semibold ${remaining > 0 ? 'text-[var(--error)]' : 'text-[var(--success)]'}">${fmtMoney(remaining)}</td><td class="py-3 px-4"><span class="px-2 py-0.5 rounded text-xs ${b[1]}">${b[0]}</span></td><td class="py-3 px-4 num text-xs text-[var(--muted-foreground)]">${escapeHtml(r.date || '—')}</td><td class="py-3 px-4 text-left"><div class="flex justify-end gap-1.5">${r.paidAmount > 0 ? `<button type="button" onclick="window.__cbn.printSubscriptionReceipt('${p.id}', '${m}')" class="px-2 py-1 rounded-lg text-xs border border-[var(--border)] cursor-pointer">إيصال</button>` : ''}${r.status !== 'paid' && r.status !== 'exempt' ? `<button type="button" onclick="window.__cbn.quickMarkPaid('${p.id}', '${m}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">تسجيل الدفع</button>` : ''}<button type="button" onclick="window.__cbn.openSubscriptionEditModal('${p.id}', '${m}')" class="px-2 py-1 rounded-lg text-xs border border-[var(--border)] cursor-pointer">تعديل</button></div></td></tr>`;
                         }).join('')}
                       </tbody>
@@ -2806,7 +2806,7 @@
         const navButton = (it, mobile = false) => mobile
           ? `<button type="button" onclick="window.__cbn.goTab('${it.id}')" class="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${state.activeTab === it.id ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]'}">${it.label}</button>`
           : `<button type="button" onclick="window.__cbn.goTab('${it.id}')" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${state.activeTab === it.id ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'hover:bg-[var(--card)]'}"><span class="shrink-0">${it.icon}</span><span class="truncate">${it.label}</span></button>`;
-        const moreLabel = isCoach ? 'المزيد من خدمات النادي' : 'المزيد من خدمات اللاعب';
+        const moreLabel = isCoach ? 'إدارة النادي' : 'خدمات اللاعب';
 
         let mainHtml = '';
         if (isCoach) {
@@ -2845,7 +2845,7 @@
               <nav class="flex-1 overflow-y-auto p-3 space-y-1">
                 ${primaryNav.map(it => navButton(it)).join('')}
                 <details class="mt-2 rounded-xl border border-[var(--border)] bg-[var(--card)]" ${extraNav.some(n => n.id === state.activeTab) ? 'open' : ''}>
-                  <summary class="px-3 py-3 text-sm font-semibold cursor-pointer">${moreLabel} <span class="text-xs text-[var(--muted-foreground)]">(${extraNav.length})</span></summary>
+                  <summary class="px-3 py-3 text-sm font-semibold cursor-pointer flex items-center justify-between gap-2"><span>${moreLabel}</span><span class="text-xs text-[var(--muted-foreground)]">${extraNav.length} خيارات⌄</span></summary>
                   <div class="p-2 pt-0 space-y-1">${extraNav.map(it => navButton(it)).join('')}</div>
                 </details>
               </nav>
@@ -2878,7 +2878,7 @@
               <nav class="flex gap-1 overflow-x-auto no-scrollbar px-2 pb-2">
                 ${primaryNav.map(it => navButton(it, true)).join('')}
                 <details class="shrink-0 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2">
-                  <summary class="py-1.5 text-xs font-semibold cursor-pointer">${moreLabel}</summary>
+                  <summary class="py-1.5 text-xs font-semibold cursor-pointer">${moreLabel} ⌄</summary>
                   <div class="absolute left-2 right-2 mt-1 z-40 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl p-2 grid grid-cols-2 gap-1">${extraNav.map(it => navButton(it, true)).join('')}</div>
                 </details>
               </nav>

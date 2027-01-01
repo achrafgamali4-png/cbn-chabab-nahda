@@ -713,7 +713,7 @@
 
       function validateAndBindSession() {
         if (!state.session || !state.session.token) { state.session = null; return false; }
-        if (state.session.role === 'president' || state.session.role === 'finance') return true;
+        if (state.session.role === 'president') return true;
         if (state.session.role === 'coach' && state.data.coaches.some(c => c.id === state.session.id)) return true;
         if (state.session.role === 'player' && state.data.players.some(p => p.id === state.session.id)) return true;
         state.session = null;
@@ -738,7 +738,7 @@
             const validTabs = state.session?.role === 'player' ? PLAYER_NAV.map(n => n.id) : state.session?.role === 'finance' ? [{k:'news',id:'fin_news'},{k:'players',id:'fin_players'},{k:'coaches',id:'fin_coaches'},{k:'finance',id:'finance'}].filter(x => state.session?.permissions?.[x.k] === true).map(x => x.id) : COACH_NAV.map(n => n.id);
             if (validTabs.includes(ui.activeTab)) state.activeTab = ui.activeTab;
           }
-          if (ui && (ui.authTab === 'coach' || ui.authTab === 'player' || ui.authTab === 'president' || ui.authTab === 'finance')) state.authTab = ui.authTab;
+          if (ui && (ui.authTab === 'coach' || ui.authTab === 'player' || ui.authTab === 'president')) state.authTab = ui.authTab;
         } catch (_) {}
       }
 
@@ -1062,7 +1062,6 @@
             const check = await fetch(CBN_API_URL + '/auth/check', { cache: 'no-store', headers });
             if (!check.ok) throw new Error('انتهت الجلسة');
             const checkData = await check.json();
-            if (state.session.role === 'finance') state.session.permissions = checkData.user?.permissions || {};
             const remote = await fetch(CBN_API_URL + '/data', { cache: 'no-store', headers });
             if (!remote.ok) throw new Error('تعذر تحميل بيانات النادي');
             const result = await remote.json();
@@ -1097,7 +1096,6 @@
           }
         } else state.authMeta = null;
         state.authReady = true;
-        if (state.session?.role === 'finance') { const pp = state.session.permissions || {}; const tabs = [{k:'news',id:'fin_news'},{k:'players',id:'fin_players'},{k:'coaches',id:'fin_coaches'},{k:'finance',id:'finance'}]; if (!tabs.some(x => x.id === state.activeTab && pp[x.k] === true)) state.activeTab = tabs.find(x => pp[x.k] === true)?.id || 'finance'; }
         loadUiStateFromLocal();
         render();
         updateSaveIndicators();
@@ -1479,17 +1477,6 @@
       }
 
       // ================= AUTH SCREEN (DUAL LOGIN: COACHES & PLAYERS) =================
-      function renderFinanceLoginForm() {
-        return `
-          <form id="finance-login-form" class="space-y-3.5">
-            <div class="p-3 rounded-xl badge-muted text-xs leading-relaxed">بوابة مسؤول المالية. لا تمنح هذه البوابة صلاحية الوصول إلى الملفات الرياضية والتقييمات.</div>
-            <div><label class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">اسم المستخدم</label><input name="identity" required class="field" autocomplete="username" /></div>
-            <div><label class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">كلمة المرور</label><input name="password" type="password" required class="field" autocomplete="current-password" /></div>
-            <button type="submit" class="w-full py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">دخول المالية</button>
-            <p id="auth-err" class="hidden text-xs text-[var(--error)] text-center font-medium"></p>
-          </form>`;
-      }
-
       function renderPresidentLoginForm() {
         return `
           <form id="president-login-form" class="space-y-3.5">
@@ -1530,10 +1517,6 @@
                     ${ICONS.players}<span>دخول اللاعبين</span>
                   </button>
                 </div>
-                <div class="px-4 py-2 border-b border-[var(--border)] bg-[var(--card)]">
-                  <button type="button" onclick="window.__cbn.setAuthTab('finance')" class="w-full py-2 rounded-lg text-xs font-semibold text-[var(--primary)] hover:bg-[var(--sidebar)] transition cursor-pointer">دخول مسؤول المالية</button>
-                </div>
-
                 <div class="p-5 sm:p-6">
                   ${isCoachTab ? (
                     hasCoaches ? `
@@ -1590,8 +1573,6 @@
                         </form>
                       </div>
                     `
-                  ) : isFinanceTab ? (
-                    renderFinanceLoginForm()
                   ) : (
                     hasPlayers ? `
                       <form id="player-login-form" class="space-y-3.5">
@@ -2667,38 +2648,19 @@
       function renderAdminUsersView() {
         const coaches = state.data.coaches || [];
         const rows = coaches.map(c => '<div class="flex flex-wrap justify-between gap-2 border-b border-[var(--border)] py-2"><div><div class="font-semibold text-sm">' + escapeHtml(c.name || '') + '</div><div class="text-xs text-[var(--muted-foreground)]">' + escapeHtml(c.username || '') + ' • ' + escapeHtml((c.categories || []).join('، ') || 'لم تحدد فئات') + '</div></div><span class="text-xs">' + escapeHtml(c.status || 'نشط') + '</span></div>').join('');
-        const fa = state.financeAccount || null, fp = fa?.permissions || {};
-        const checked = k => fp[k] === true ? 'checked' : '';
         return `<div class="max-w-4xl mx-auto space-y-4">
           <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5">
-            <h2 class="text-lg font-extrabold mb-1">إدارة الحسابات والصلاحيات</h2>
-            <p class="text-xs text-[var(--muted-foreground)] mb-4">إنشاء حساب مدرب أو حساب مالي مستقل وتحديد مناطق الوصول بدقة.</p>
+            <h2 class="text-lg font-extrabold mb-1">إدارة حسابات المدربين</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mb-4">إنشاء حسابات المدربين وتحديد الفئات المسموح لكل مدرب بإدارتها. حساب الرئيس منفصل ويحتفظ بكامل الصلاحيات.</p>
             <form id="admin-user-form" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div><label class="block text-xs mb-1">نوع الحساب</label><select name="role" id="admin-user-role" class="field"><option value="coach">مدرب</option><option value="finance">مسؤول المالية</option></select></div>
+              <input type="hidden" name="role" value="coach">
               <div><label class="block text-xs mb-1">الاسم الكامل</label><input name="name" required class="field"/></div>
               <div><label class="block text-xs mb-1">اسم المستخدم</label><input name="username" required minlength="3" class="field" autocomplete="off"/></div>
               <div><label class="block text-xs mb-1">كلمة المرور (12 حرفاً على الأقل)</label><input name="password" type="password" required minlength="12" class="field" autocomplete="new-password"/></div>
               <div><label class="block text-xs mb-1">رقم الهاتف (اختياري)</label><input name="phone" class="field"/></div>
-              <div><label class="block text-xs mb-1">الفئات المسموح بها للمدرب</label><input name="categories" class="field" placeholder="مثال: U13, U15, U17"/><p class="text-[10px] text-[var(--muted-foreground)] mt-1">خاص بحساب المدرب فقط.</p></div>
-              <div id="new-finance-permissions" class="hidden sm:col-span-2 rounded-xl border border-[var(--border)] p-3 space-y-2"><div class="font-semibold text-sm">صلاحيات الحساب المالي عند إنشائه</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <label class="flex items-center gap-2"><input type="checkbox" name="new_perm_news"> الأخبار</label>
-                <label class="flex items-center gap-2"><input type="checkbox" name="new_perm_players"> اللاعبون ومستحقاتهم</label>
-                <label class="flex items-center gap-2"><input type="checkbox" name="new_perm_coaches"> المدربون والرواتب</label>
-                <label class="flex items-center gap-2"><input type="checkbox" name="new_perm_finance"> المالية الكاملة</label>
-              </div><p class="text-[10px] text-[var(--muted-foreground)]">تُطبق هذه الاختيارات فقط عند إنشاء مسؤول المالية.</p></div>
-              <div class="sm:col-span-2"><button type="submit" class="px-5 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold">إنشاء الحساب</button><p id="admin-user-error" class="hidden text-xs text-[var(--error)] mt-2"></p></div>
+              <div class="sm:col-span-2"><label class="block text-xs mb-1">الفئات المسموح بها للمدرب</label><input name="categories" class="field" placeholder="مثال: U13, U15, U17"/></div>
+              <div class="sm:col-span-2"><button type="submit" class="px-5 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold">إنشاء حساب المدرب</button><p id="admin-user-error" class="hidden text-xs text-[var(--error)] mt-2"></p></div>
             </form>
-          </div>
-          <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3">
-            <div><h3 class="font-bold">صلاحيات الحساب المالي</h3><p class="text-xs text-[var(--muted-foreground)] mt-1">حدد ما يمكن لمسؤول المالية رؤيته وإدارته. يمكنك منح صلاحية واحدة أو أكثر.</p></div>
-            ${fa ? `<div class="text-sm font-semibold">${escapeHtml(fa.name || 'مسؤول المالية')} <span class="text-xs text-[var(--muted-foreground)] font-normal"> • ${escapeHtml(fa.username || '')}</span></div>
-            <form id="finance-permissions-form" class="space-y-3">
-              <label class="flex items-start gap-3 p-3 rounded-xl border border-[var(--border)]"><input type="checkbox" name="news" ${checked('news')} class="mt-1"><span><strong class="text-sm">1. الأخبار</strong><span class="block text-xs text-[var(--muted-foreground)]">مشاهدة أخبار وإعلانات النادي فقط.</span></span></label>
-              <label class="flex items-start gap-3 p-3 rounded-xl border border-[var(--border)]"><input type="checkbox" name="players" ${checked('players')} class="mt-1"><span><strong class="text-sm">2. اللاعبون ومستحقاتهم</strong><span class="block text-xs text-[var(--muted-foreground)]">مشاهدة جميع اللاعبين وتسجيل مدفوعاتهم وحالات الإعفاء أو الأداء الجزئي.</span></span></label>
-              <label class="flex items-start gap-3 p-3 rounded-xl border border-[var(--border)]"><input type="checkbox" name="coaches" ${checked('coaches')} class="mt-1"><span><strong class="text-sm">3. المدربون والرواتب</strong><span class="block text-xs text-[var(--muted-foreground)]">مشاهدة أسماء المدربين ورواتبهم وتسجيل صرف الراتب الشهري.</span></span></label>
-              <label class="flex items-start gap-3 p-3 rounded-xl border border-[var(--border)]"><input type="checkbox" name="finance" ${checked('finance')} class="mt-1"><span><strong class="text-sm">4. المالية الكاملة</strong><span class="block text-xs text-[var(--muted-foreground)]">عرض الرصيد والواردات والمصاريف ودفتر الخزينة وإضافة/تعديل الحركات المالية.</span></span></label>
-              <button type="submit" class="px-5 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold">حفظ صلاحيات المالية</button><p id="finance-permissions-error" class="hidden text-xs text-[var(--error)]"></p>
-            </form>` : '<p class="text-xs text-[var(--muted-foreground)]">لا يوجد حساب مالي بعد. أنشئه من النموذج أعلاه.</p>'}
           </div>
           <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5"><h3 class="font-bold mb-3">المدربون المسجلون</h3><div class="space-y-2">${rows || '<p class="text-xs text-[var(--muted-foreground)]">لم تتم إضافة مدربين بعد.</p>'}</div></div>
         </div>`;

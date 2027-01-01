@@ -681,7 +681,7 @@
       }
 
       function validateAndBindSession() {
-        if (!state.session) return false;
+        if (!state.session || !state.session.token) { state.session = null; return false; }
         if (state.session.role === 'coach' && state.data.coaches.some(c => c.id === state.session.id)) return true;
         if (state.session.role === 'player' && state.data.players.some(p => p.id === state.session.id)) return true;
         state.session = null;
@@ -1078,7 +1078,7 @@
             const payload = JSON.stringify({ data: state.data });
             const response = await fetch(CBN_API_URL + '/data', {
               method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json', 'Authorization': state.session?.token ? 'Bearer ' + state.session.token : '' },
               body: payload
             });
             if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -2870,29 +2870,35 @@
         document.getElementById('coach-login-form')?.addEventListener('submit', async e => {
           e.preventDefault();
           const fd = new FormData(e.target);
-          const idt = fd.get('username').trim().toLowerCase();
-          const hash = await hashSecret(fd.get('password'));
-          const found = state.data.coaches.find(c => (c.username.toLowerCase() === idt || c.phone === idt) && c.passwordHash === hash);
-          if (!found) return showAuthError('بيانات الدخول غير صحيحة.');
-          state.session = { role: 'coach', id: found.id };
-          state.activeTab = 'dashboard';
-          saveSession();
-          toast(`أهلاً بك، ${found.name}`);
-          render();
+          const submit = e.target.querySelector('button[type="submit"]'); if (submit) submit.disabled = true;
+          try {
+            const response = await fetch(CBN_API_URL + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: 'coach', identity: fd.get('username'), password: fd.get('password') }) });
+            const result = await response.json();
+            if (!response.ok || !result.token || !result.user) throw new Error(result.error || 'تعذر تسجيل الدخول');
+            state.session = { role: 'coach', id: result.user.id, token: result.token, expiresAt: result.expiresAt, isPresident: result.user.isPresident };
+            state.activeTab = 'dashboard'; saveSession();
+            const remote = await fetch(CBN_API_URL + '/data', { cache: 'no-store' });
+            if (!remote.ok) throw new Error('تعذر تحميل بيانات النادي');
+            const cloud = await remote.json(); state.data = normalizeData(cloud.data) || state.data; lastCloudUpdatedAt = Number(cloud.updatedAt || 0);
+            persistAllBrowserLayers(false); toast('أهلاً بك، ' + (result.user.name || '')); render();
+          } catch (error) { state.session = null; saveSession(); showAuthError(error.message || 'بيانات الدخول غير صحيحة.'); if (submit) submit.disabled = false; }
         });
 
         document.getElementById('player-login-form')?.addEventListener('submit', async e => {
           e.preventDefault();
           const fd = new FormData(e.target);
-          const idt = fd.get('identity').trim().toLowerCase();
-          const hash = await hashSecret(fd.get('pin'));
-          const found = state.data.players.find(p => ((p.username || '').toLowerCase() === idt || String(p.number) === idt) && p.pinHash === hash);
-          if (!found) return showAuthError('اسم المستخدم/رقم القميص أو رمز الدخول غير صحيح.');
-          state.session = { role: 'player', id: found.id };
-          state.activeTab = 'p_home';
-          saveSession();
-          toast(`مرحباً بك يا ${found.name}`);
-          render();
+          const submit = e.target.querySelector('button[type="submit"]'); if (submit) submit.disabled = true;
+          try {
+            const response = await fetch(CBN_API_URL + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: 'player', identity: fd.get('identity'), pin: fd.get('pin') }) });
+            const result = await response.json();
+            if (!response.ok || !result.token || !result.user) throw new Error(result.error || 'بيانات الدخول غير صحيحة');
+            state.session = { role: 'player', id: result.user.id, token: result.token, expiresAt: result.expiresAt };
+            state.activeTab = 'p_home'; saveSession();
+            const remote = await fetch(CBN_API_URL + '/data', { cache: 'no-store' });
+            if (!remote.ok) throw new Error('تعذر تحميل بيانات النادي');
+            const cloud = await remote.json(); state.data = normalizeData(cloud.data) || state.data; lastCloudUpdatedAt = Number(cloud.updatedAt || 0);
+            persistAllBrowserLayers(false); toast('مرحباً بك يا ' + (result.user.name || '')); render();
+          } catch (error) { state.session = null; saveSession(); showAuthError(error.message || 'بيانات الدخول غير صحيحة.'); if (submit) submit.disabled = false; }
         });
 
         document.getElementById('auth-import-json')?.addEventListener('change', e => {
@@ -3720,7 +3726,7 @@
         closeModal,
         setAuthTab(t) { state.authTab = t; saveUiState(); render(); },
         goTab(t) { state.activeTab = t; saveUiState(); render(); },
-        logout() { state.session = null; saveSession(); render(); },
+        logout() { const token = state.session?.token; if (token) fetch(CBN_API_URL + '/auth/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token } }).catch(() => {}); state.session = null; saveSession(); render(); },
         selectPosition(code) { state.filters.selectedPos = code; render(); },
         setPosLine(l) { state.filters.posLine = l; render(); },
         openPlayerModal, viewPlayer, printPlayerCard,

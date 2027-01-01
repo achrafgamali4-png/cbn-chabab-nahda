@@ -3062,28 +3062,45 @@
           r.readAsText(f);
         });
 
-        bind('player-complaint-form', 'submit', e => {
+        bind('player-complaint-form', 'submit', async e => {
           e.preventDefault();
           const form = e.target; if (!form.reportValidity()) return;
-          const me = getPlayer(state.session.id), coach = me && getCoachForPlayer(me);
           const message = String(new FormData(form).get('message') || '').trim();
-          if (!me || !coach || message.length < 5) return;
-          state.data.complaints = state.data.complaints || [];
-          state.data.complaints.unshift({ id: uid('cmp'), playerId: me.id, playerName: me.name, category: me.category, coachId: coach.id, coachName: coach.name, message, status: 'جديدة', createdAt: todayISO() });
-          saveData(); toast('تم إرسال شكواك إلى مدربك'); render();
+          if (message.length < 5) return;
+          const button = form.querySelector('button[type="submit"]');
+          if (button) { button.disabled = true; button.textContent = 'جارٍ الإرسال...'; }
+          try {
+            const response = await fetch(CBN_API_URL + '/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + state.session.token }, body: JSON.stringify({ type: 'complaint', message }) });
+            const result = await response.json();
+            if (!response.ok || !result.ok) throw new Error(result.error || 'تعذر حفظ الشكوى');
+            const remote = await fetch(CBN_API_URL + '/data', { cache: 'no-store', headers: { 'Authorization': 'Bearer ' + state.session.token } });
+            if (!remote.ok) throw new Error('تم الإرسال لكن تعذر تحديث سجل الشكاوى');
+            const data = await remote.json(); state.data = normalizeData(data.data);
+            toast('تم حفظ الشكوى وإرسالها إلى مدربك'); render();
+          } catch (error) {
+            toast(error.message || 'تعذر إرسال الشكوى. تحقق من الاتصال ثم أعد المحاولة.', 'error');
+            if (button) { button.disabled = false; button.textContent = 'إرسال الشكوى'; }
+          }
         });
-        bind('player-rating-form', 'submit', e => {
+        bind('player-rating-form', 'submit', async e => {
           e.preventDefault();
           const form = e.target; if (!form.reportValidity()) return;
-          const fd = new FormData(form), me = getPlayer(state.session.id), coach = getCoach(fd.get('coachId'));
-          if (!me || !coach) return;
-          const stars = Number(fd.get('stars'));
+          const fd = new FormData(form), stars = Number(fd.get('stars'));
           if (!Number.isInteger(stars) || stars < 1 || stars > 5) return toast('اختر تقييمًا من نجمة إلى خمس نجوم', 'warning');
-          state.data.coachRatings = state.data.coachRatings || [];
-          const existing = state.data.coachRatings.find(r => r.playerId === me.id && r.coachId === coach.id);
-          const record = { id: existing?.id || uid('rate'), playerId: me.id, playerName: me.name, coachId: coach.id, coachName: coach.name, stars, note: String(fd.get('note') || '').trim(), createdAt: existing?.createdAt || todayISO(), updatedAt: todayISO() };
-          if (existing) Object.assign(existing, record); else state.data.coachRatings.unshift(record);
-          saveData(); toast('شكرًا لك، تم إرسال تقييمك'); render();
+          const button = form.querySelector('button[type="submit"]');
+          if (button) { button.disabled = true; button.textContent = 'جارٍ الإرسال...'; }
+          try {
+            const response = await fetch(CBN_API_URL + '/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + state.session.token }, body: JSON.stringify({ type: 'rating', stars, note: String(fd.get('note') || '').trim() }) });
+            const result = await response.json();
+            if (!response.ok || !result.ok) throw new Error(result.error || 'تعذر حفظ التقييم');
+            const remote = await fetch(CBN_API_URL + '/data', { cache: 'no-store', headers: { 'Authorization': 'Bearer ' + state.session.token } });
+            if (!remote.ok) throw new Error('تم الإرسال لكن تعذر تحديث سجل التقييم');
+            const data = await remote.json(); state.data = normalizeData(data.data);
+            toast('تم حفظ تقييمك وإرساله إلى المدرب'); render();
+          } catch (error) {
+            toast(error.message || 'تعذر إرسال التقييم. تحقق من الاتصال ثم أعد المحاولة.', 'error');
+            if (button) { button.disabled = false; button.textContent = 'إرسال التقييم'; }
+          }
         });
         bind('player-pin-form', 'submit', async e => {
           e.preventDefault();

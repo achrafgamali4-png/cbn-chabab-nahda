@@ -370,7 +370,8 @@
       // ================= STATE & STORAGE =================
       let state = {
         data: null,
-        session: null, // { role: 'coach' | 'player', id: string }
+        session: null, // { role: 'coach' | 'player', id: string, token: string }
+        authMeta: null,
         authTab: 'coach', // 'coach' | 'player'
         activeTab: 'dashboard',
         filters: {
@@ -1015,52 +1016,59 @@
       async function loadAll() {
         storageState.localOk = probeLocalStorage();
         state.data = normalizeData(buildEmptyData());
+        let savedSession = null;
         if (storageState.localOk) {
+          try { const raw = window.localStorage.getItem(SESSION_KEY); if (raw) savedSession = JSON.parse(raw); } catch (_) {}
+        }
+        if (!savedSession?.token) {
+          try { savedSession = await idbGet(SESSION_KEY); } catch (_) { savedSession = null; }
+        }
+        state.session = savedSession?.token ? savedSession : null;
+        let authenticated = false;
+        if (state.session) {
           try {
-            const sraw = window.localStorage.getItem(SESSION_KEY);
-            if (sraw) {
-              const s = JSON.parse(sraw);
-              if (s && s.role && s.id) { state.session = s; validateAndBindSession(); }
-            }
-          } catch (_) {}
-        }
-        loadUiStateFromLocal();
-
-        // The Cloudflare D1 database is the source of truth across devices.
-        try {
-          const response = await fetch(CBN_API_URL + '/data', { cache: 'no-store' });
-          if (!response.ok) throw new Error('Cloud database unavailable');
-          const remote = await response.json();
-          const cloudData = normalizeData(remote.data);
-          lastCloudUpdatedAt = Number(remote.updatedAt || 0);
-          if (cloudData) {
+            const headers = { 'Authorization': 'Bearer ' + state.session.token };
+            const check = await fetch(CBN_API_URL + '/auth/check', { cache: 'no-store', headers });
+            if (!check.ok) throw new Error('انتهت الجلسة');
+            const remote = await fetch(CBN_API_URL + '/data', { cache: 'no-store', headers });
+            if (!remote.ok) throw new Error('تعذر تحميل بيانات النادي');
+            const result = await remote.json();
+            const cloudData = normalizeData(result.data);
+            if (!cloudData) throw new Error('بيانات النادي غير صالحة');
             state.data = cloudData;
-            storageState.lastSavedAt = cloudData._meta?.lastSavedAt || (remote.updatedAt ? nowTimeLabel(remote.updatedAt) : '');
+            lastCloudUpdatedAt = Number(result.updatedAt || 0);
+            storageState.lastSavedAt = cloudData._meta?.lastSavedAt || (result.updatedAt ? nowTimeLabel(result.updatedAt) : '');
             storageState.lastRestoredFrom = 'قاعدة بيانات النادي المشتركة';
-            persistAllBrowserLayers(false);
-          } else {
-            state.data = normalizeData(buildEmptyData());
+            authenticated = validateAndBindSession();
+            if (authenticated) persistAllBrowserLayers(false);
+          } catch (error) {
+            state.session = null; saveSession();
+            storageState.error = String(error?.message || 'session validation failed');
           }
-        } catch (error) {
-          storageState.error = String(error?.message || 'cloud sync error');
-          toast('تعذر الاتصال بقاعدة بيانات النادي. تحقق من الإنترنت.', 'warning');
         }
-
-        const sessionPromise = !state.session ? idbGet(SESSION_KEY) : Promise.resolve(null);
-        sessionPromise.then(savedSess => {
-          if (savedSess && !state.session) {
-            state.session = savedSess;
-            if (validateAndBindSession()) state.activeTab = state.session.role === 'player' ? 'p_home' : 'dashboard';
+        if (!authenticated) {
+          state.session = null;
+          state.data = normalizeData(buildEmptyData());
+          try {
+            const response = await fetch(CBN_API_URL + '/auth/status', { cache: 'no-store' });
+            if (!response.ok) throw new Error('تعذر الاتصال بخادم النادي');
+            state.authMeta = await response.json();
+            if (state.authMeta?.settings) {
+              state.data.settings.clubName = state.authMeta.settings.clubName || state.data.settings.clubName;
+              state.data.settings.season = state.authMeta.settings.season || state.data.settings.season;
+            }
+          } catch (error) {
+            state.authMeta = null;
+            storageState.error = String(error?.message || 'auth status unavailable');
+            toast('تعذر الاتصال بخادم النادي. تحقق من الإنترنت.', 'warning');
           }
-          validateAndBindSession();
-          if (state.session) state.activeTab = state.session.role === 'player' ? 'p_home' : (state.activeTab || 'dashboard');
-          persistAllBrowserLayers(false);
-          render();
-          updateSaveIndicators();
-        }).catch(() => {});
+        } else state.authMeta = null;
+        loadUiStateFromLocal();
+        render();
+        updateSaveIndicators();
         refreshSnapshotsList().finally(() => {
           requestPersistentStorage(false);
-          // No automatic local-file restore: D1 is the only source for club data.
+          // Club records are loaded only after the shared server validates the session.
         });
       }
 
@@ -1436,8 +1444,8 @@
 
       // ================= AUTH SCREEN (DUAL LOGIN: COACHES & PLAYERS) =================
       function renderAuthScreen() {
-        const hasCoaches = state.data.coaches.length > 0;
-        const hasPlayers = state.data.players.length > 0;
+        const hasCoaches = state.authMeta ? Boolean(state.authMeta.hasCoaches) : state.data.coaches.length > 0;
+        const hasPlayers = state.authMeta ? Boolean(state.authMeta.hasPlayers) : state.data.players.length > 0;
         const isCoachTab = state.authTab === 'coach';
 
         return `
@@ -1446,8 +1454,8 @@
               <!-- Brand Header -->
               <div class="text-center space-y-2">
                 <div class="inline-flex items-center justify-center">${CLUB_CREST(64)}</div>
-                <h1 class="text-2xl font-bold text-[var(--foreground)]">${escapeHtml(state.data.settings.clubName)}</h1>
-                <p class="text-xs text-[var(--muted-foreground)]">نظام إدارة وتنظيم الفريق • الموسم ${escapeHtml(state.data.settings.season)}</p>
+                <h1 class="text-2xl font-bold text-[var(--foreground)]">${escapeHtml(state.authMeta?.settings?.clubName || state.data.settings.clubName)}</h1>
+                <p class="text-xs text-[var(--muted-foreground)]">نظام إدارة وتنظيم الفريق • الموسم ${escapeHtml(state.authMeta?.settings?.season || state.data.settings.season)}</p>
               </div>
 
               <!-- Login Card -->
@@ -2877,7 +2885,7 @@
             if (!response.ok || !result.token || !result.user) throw new Error(result.error || 'تعذر تسجيل الدخول');
             state.session = { role: 'coach', id: result.user.id, token: result.token, expiresAt: result.expiresAt, isPresident: result.user.isPresident };
             state.activeTab = 'dashboard'; saveSession();
-            const remote = await fetch(CBN_API_URL + '/data', { cache: 'no-store' });
+            const remote = await fetch(CBN_API_URL + '/data', { cache: 'no-store', headers: { 'Authorization': 'Bearer ' + result.token } });
             if (!remote.ok) throw new Error('تعذر تحميل بيانات النادي');
             const cloud = await remote.json(); state.data = normalizeData(cloud.data) || state.data; lastCloudUpdatedAt = Number(cloud.updatedAt || 0);
             persistAllBrowserLayers(false); toast('أهلاً بك، ' + (result.user.name || '')); render();
@@ -3726,7 +3734,7 @@
         closeModal,
         setAuthTab(t) { state.authTab = t; saveUiState(); render(); },
         goTab(t) { state.activeTab = t; saveUiState(); render(); },
-        logout() { const token = state.session?.token; if (token) fetch(CBN_API_URL + '/auth/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token } }).catch(() => {}); state.session = null; saveSession(); render(); },
+        logout() { const token = state.session?.token; if (token) fetch(CBN_API_URL + '/auth/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token } }).catch(() => {}); state.session = null; state.data = normalizeData(buildEmptyData()); saveSession(); render(); },
         selectPosition(code) { state.filters.selectedPos = code; render(); },
         setPosLine(l) { state.filters.posLine = l; render(); },
         openPlayerModal, viewPlayer, printPlayerCard,
@@ -3872,8 +3880,8 @@
         cloudPollTimer = setInterval(async () => {
           if (document.visibilityState === 'hidden' || storageState.dirty || cloudSaveInFlight) return;
           try {
-            const response = await fetch(CBN_API_URL + '/data', { cache: 'no-store' });
-            if (!response.ok) return;
+            const response = await fetch(CBN_API_URL + '/data', { cache: 'no-store', headers: { 'Authorization': 'Bearer ' + (state.session?.token || '') } });
+            if (!response.ok) { if (response.status === 401) { state.session = null; saveSession(); state.data = normalizeData(buildEmptyData()); render(); } return; }
             const remote = await response.json();
             const remoteTime = Number(remote.updatedAt || 0);
             if (!remote.data || remoteTime <= lastCloudUpdatedAt) return;

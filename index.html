@@ -3878,7 +3878,7 @@
       function startCloudSyncPolling() {
         if (cloudPollTimer) clearInterval(cloudPollTimer);
         cloudPollTimer = setInterval(async () => {
-          if (document.visibilityState === 'hidden' || storageState.dirty || cloudSaveInFlight) return;
+          if (!state.session?.token || document.visibilityState === 'hidden' || storageState.dirty || cloudSaveInFlight) return;
           try {
             const response = await fetch(CBN_API_URL + '/data', { cache: 'no-store', headers: { 'Authorization': 'Bearer ' + (state.session?.token || '') } });
             if (!response.ok) { if (response.status === 401) { state.session = null; saveSession(); state.data = normalizeData(buildEmptyData()); render(); } return; }

@@ -693,7 +693,7 @@
 
       function validateAndBindSession() {
         if (!state.session || !state.session.token) { state.session = null; return false; }
-        if (state.session.role === 'president') return true;
+        if (state.session.role === 'president' || state.session.role === 'finance') return true;
         if (state.session.role === 'coach' && state.data.coaches.some(c => c.id === state.session.id)) return true;
         if (state.session.role === 'player' && state.data.players.some(p => p.id === state.session.id)) return true;
         state.session = null;

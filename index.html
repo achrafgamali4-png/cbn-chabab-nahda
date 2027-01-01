@@ -310,7 +310,8 @@
         { id: 'essentials', label: 'المعدات والإصابات', subtitle: 'جرد المستودع وسجل الإصابات والتأهيل الطبي', icon: ICONS.essentials },
         { id: 'settings', label: 'الإعدادات والنسخ', subtitle: 'بيانات شباب النهضة CBN، العملة، النسخ الاحتياطي وإعادة التهيئة', icon: ICONS.settings },
         { id: 'complaints', label: 'شكاوى اللاعبين', subtitle: 'استقبال شكاوى اللاعبين الموجهة إلى المدرب المسؤول', icon: ICONS.msg },
-        { id: 'coach_ratings', label: 'تقييمات المدربين', subtitle: 'آراء اللاعبين وتقييماتهم بالنجوم', icon: ICONS.evaluations }
+        { id: 'coach_ratings', label: 'تقييمات المدربين', subtitle: 'آراء اللاعبين وتقييماتهم بالنجوم', icon: ICONS.evaluations },
+        { id: 'admin_users', label: 'إدارة الحسابات والصلاحيات', subtitle: 'إنشاء حسابات المدربين ومسؤول المالية وتحديد الفئات', icon: ICONS.settings }
       ];
 
       const PLAYER_NAV = [
@@ -2623,6 +2624,11 @@
         return `<div class="mb-3 rounded-xl overflow-hidden border border-[var(--primary)]/40 bg-[var(--card)]" dir="rtl"><div class="flex items-center gap-2 px-3 py-2" style="background:color-mix(in srgb,var(--primary) 12%,var(--card))"><span class="shrink-0 text-xs font-extrabold text-[var(--primary)]">📢 أخبار النادي</span><span class="text-[10px] text-[var(--muted-foreground)]">اضغط لعرض الأخبار</span></div><div class="overflow-hidden"><div class="news-ticker-track flex items-center w-max min-w-full">${line}${line}</div></div></div>`;
       }
 
+      function renderAdminUsersView() {
+        const coaches = state.data.coaches || [];
+        const rows = coaches.map(c => '<div class="flex flex-wrap justify-between gap-2 border-b border-[var(--border)] py-2"><div><div class="font-semibold text-sm">' + escapeHtml(c.name || '') + '</div><div class="text-xs text-[var(--muted-foreground)]">' + escapeHtml(c.username || '') + ' • ' + escapeHtml((c.categories || []).join('، ') || 'لم تحدد فئات') + '</div></div><span class="text-xs">' + escapeHtml(c.status || 'نشط') + '</span></div>').join('');
+        return `<div class="max-w-4xl mx-auto space-y-4"><div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5"><h2 class="text-lg font-extrabold mb-1">إدارة الحسابات والصلاحيات</h2><p class="text-xs text-[var(--muted-foreground)] mb-4">إنشاء حساب مدرب وتحديد الفئات التي يمكنه إدارتها، أو إنشاء حساب مستقل لمسؤول المالية.</p><form id="admin-user-form" class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs mb-1">نوع الحساب</label><select name="role" class="field"><option value="coach">مدرب</option><option value="finance">مسؤول المالية</option></select></div><div><label class="block text-xs mb-1">الاسم الكامل</label><input name="name" required class="field"/></div><div><label class="block text-xs mb-1">اسم المستخدم</label><input name="username" required minlength="3" class="field" autocomplete="off"/></div><div><label class="block text-xs mb-1">كلمة المرور (12 حرفاً على الأقل)</label><input name="password" type="password" required minlength="12" class="field" autocomplete="new-password"/></div><div><label class="block text-xs mb-1">رقم الهاتف (اختياري)</label><input name="phone" class="field"/></div><div><label class="block text-xs mb-1">الفئات المسموح بها للمدرب</label><input name="categories" class="field" placeholder="مثال: U13, U15, U17"/><p class="text-[10px] text-[var(--muted-foreground)] mt-1">افصل بين الفئات بفاصلة. لا ينطبق على مسؤول المالية.</p></div><div class="sm:col-span-2"><button type="submit" class="px-5 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold">إنشاء الحساب</button><p id="admin-user-error" class="hidden text-xs text-[var(--error)] mt-2"></p></div></form></div><div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5"><h3 class="font-bold mb-3">المدربون المسجلون</h3><div class="space-y-2">${rows || '<p class="text-xs text-[var(--muted-foreground)]">لم تتم إضافة مدربين بعد.</p>'}</div></div></div>`;
+      }
       function renderNewsView() {
         const isCoach = state.session?.role === 'coach' || state.session?.role === 'president';
         return `<div class="max-w-4xl mx-auto space-y-4">
@@ -2848,6 +2854,7 @@
             case 'settings': mainHtml = renderSettings(); break;
             case 'complaints': mainHtml = renderComplaints(); break;
             case 'coach_ratings': mainHtml = renderCoachRatings(); break;
+            case 'admin_users': mainHtml = renderAdminUsersView(); break;
             default: mainHtml = renderCoachDashboard();
           }
         } else {
@@ -3060,6 +3067,21 @@
       function bindViewEvents() {
         const bind = (id, ev, fn) => document.getElementById(id)?.addEventListener(ev, fn);
         bind('add-news-btn', 'click', () => openNewsModal());
+        bind('admin-user-form', 'submit', async e => {
+          e.preventDefault();
+          const fd = new FormData(e.target), errorEl = document.getElementById('admin-user-error');
+          const body = { role: fd.get('role'), name: String(fd.get('name') || '').trim(), username: String(fd.get('username') || '').trim(), password: String(fd.get('password') || ''), phone: String(fd.get('phone') || '').trim(), categories: String(fd.get('categories') || '').split(',').map(x => x.trim()).filter(Boolean) };
+          const btn = e.target.querySelector('button[type="submit"]'); if (btn) btn.disabled = true;
+          try {
+            const res = await fetch(CBN_API_URL + '/admin/users', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + state.session.token }, body: JSON.stringify(body) });
+            const result = await res.json(); if (!res.ok) throw new Error(result.error || 'تعذر إنشاء الحساب');
+            if (body.role === 'coach') {
+              const remote = await fetch(CBN_API_URL + '/data', { cache: 'no-store', headers: { 'Authorization': 'Bearer ' + state.session.token } });
+              if (remote.ok) { const cloud = await remote.json(); state.data = normalizeData(cloud.data) || state.data; }
+            }
+            toast('تم إنشاء الحساب بنجاح'); render();
+          } catch (err) { if (errorEl) { errorEl.textContent = err.message; errorEl.classList.remove('hidden'); } if (btn) btn.disabled = false; }
+        });
         document.querySelectorAll('[data-news-edit]').forEach(b => b.addEventListener('click', () => openNewsModal(b.dataset.newsEdit)));
         document.querySelectorAll('[data-news-delete]').forEach(b => b.addEventListener('click', () => confirmAction('هل تريد حذف هذا الخبر نهائياً؟', () => { state.data.news = (state.data.news || []).filter(n => n.id !== b.dataset.newsDelete); saveData(); toast('تم حذف الخبر'); render(); }, 'حذف الخبر')));
         bind('ply-search', 'input', e => { state.filters.playerSearch = e.target.value; renderKeepFocus('ply-search'); });

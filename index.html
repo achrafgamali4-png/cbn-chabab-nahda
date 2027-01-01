@@ -1061,6 +1061,8 @@
             const headers = { 'Authorization': 'Bearer ' + state.session.token };
             const check = await fetch(CBN_API_URL + '/auth/check', { cache: 'no-store', headers });
             if (!check.ok) throw new Error('انتهت الجلسة');
+            const checkData = await check.json();
+            if (state.session.role === 'finance') state.session.permissions = checkData.user?.permissions || {};
             const remote = await fetch(CBN_API_URL + '/data', { cache: 'no-store', headers });
             if (!remote.ok) throw new Error('تعذر تحميل بيانات النادي');
             const result = await remote.json();
@@ -1095,6 +1097,7 @@
           }
         } else state.authMeta = null;
         state.authReady = true;
+        if (state.session?.role === 'finance') { const pp = state.session.permissions || {}; const tabs = [{k:'news',id:'fin_news'},{k:'players',id:'fin_players'},{k:'coaches',id:'fin_coaches'},{k:'finance',id:'finance'}]; if (!tabs.some(x => x.id === state.activeTab && pp[x.k] === true)) state.activeTab = tabs.find(x => pp[x.k] === true)?.id || 'finance'; }
         loadUiStateFromLocal();
         render();
         updateSaveIndicators();
@@ -2673,6 +2676,12 @@
               <div><label class="block text-xs mb-1">كلمة المرور (12 حرفاً على الأقل)</label><input name="password" type="password" required minlength="12" class="field" autocomplete="new-password"/></div>
               <div><label class="block text-xs mb-1">رقم الهاتف (اختياري)</label><input name="phone" class="field"/></div>
               <div><label class="block text-xs mb-1">الفئات المسموح بها للمدرب</label><input name="categories" class="field" placeholder="مثال: U13, U15, U17"/><p class="text-[10px] text-[var(--muted-foreground)] mt-1">خاص بحساب المدرب فقط.</p></div>
+              <div id="new-finance-permissions" class="sm:col-span-2 rounded-xl border border-[var(--border)] p-3 space-y-2"><div class="font-semibold text-sm">صلاحيات الحساب المالي عند إنشائه</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <label class="flex items-center gap-2"><input type="checkbox" name="new_perm_news" checked> الأخبار</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="new_perm_players" checked> اللاعبون ومستحقاتهم</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="new_perm_coaches" checked> المدربون والرواتب</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="new_perm_finance" checked> المالية الكاملة</label>
+              </div><p class="text-[10px] text-[var(--muted-foreground)]">تُطبق هذه الاختيارات فقط عند إنشاء مسؤول المالية.</p></div>
               <div class="sm:col-span-2"><button type="submit" class="px-5 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold">إنشاء الحساب</button><p id="admin-user-error" class="hidden text-xs text-[var(--error)] mt-2"></p></div>
             </form>
           </div>
@@ -2906,9 +2915,9 @@
         const isCoach = state.session.role === 'coach' || state.session.role === 'president';
         const isFinance = state.session.role === 'finance';
         const navItems = isFinance ? [
-          ...(financeCan('news') ? [{ id: 'fin_news', label: 'الأخبار', subtitle: 'مشاهدة أخبار النادي', icon: ICONS.news }] : []),
-          ...(financeCan('players') ? [{ id: 'fin_players', label: 'مستحقات اللاعبين', subtitle: 'متابعة اشتراكات وأداء اللاعبين', icon: ICONS.players }] : []),
-          ...(financeCan('coaches') ? [{ id: 'fin_coaches', label: 'رواتب المدربين', subtitle: 'متابعة صرف الرواتب الشهرية', icon: ICONS.coaches }] : []),
+          ...(financeCan('news') ? [{ id: 'fin_news', label: 'الأخبار', subtitle: 'مشاهدة أخبار النادي', icon: '📰' }] : []),
+          ...(financeCan('players') ? [{ id: 'fin_players', label: 'مستحقات اللاعبين', subtitle: 'متابعة اشتراكات وأداء اللاعبين', icon: '⚽' }] : []),
+          ...(financeCan('coaches') ? [{ id: 'fin_coaches', label: 'رواتب المدربين', subtitle: 'متابعة صرف الرواتب الشهرية', icon: '👥' }] : []),
           ...(financeCan('finance') ? [{ id: 'finance', label: 'المالية', subtitle: 'الواردات والمصاريف ودفتر الخزينة', icon: ICONS.finance }] : [])
         ] : isCoach ? (state.session.role === 'president' ? COACH_NAV : COACH_NAV.filter(n => !['admin_users','finance','coaches','settings'].includes(n.id))) : PLAYER_NAV;
         const userObj = isCoach ? (state.session.role === 'president' ? { name: state.session.name || 'رئيس النادي', role: 'رئيس النادي' } : getCoach(state.session.id)) : isFinance ? { name: state.session.name || 'مسؤول المالية' } : getPlayer(state.session.id);
@@ -3200,13 +3209,13 @@
         bind('admin-user-role', 'change', e => {
           const form = document.getElementById('admin-user-form');
           const finance = e.target.value === 'finance';
-          ['phone','categories'].forEach(n => { const el=form?.elements[n]; if(el) el.closest('div').classList.toggle('opacity-40',finance); });
+          ['phone','categories'].forEach(n => { const el=form?.elements[n]; if(el) el.closest('div').classList.toggle('opacity-40',finance); }); document.getElementById('new-finance-permissions')?.classList.toggle('hidden',!finance);
         });
         bind('finance-player-month','change', e => { state.filters.financeMonth = e.target.value || getCurrentMonthKey(); render(); });
         bind('admin-user-form', 'submit', async e => {
           e.preventDefault();
           const fd = new FormData(e.target), errorEl = document.getElementById('admin-user-error');
-          const body = { role: fd.get('role'), name: String(fd.get('name') || '').trim(), username: String(fd.get('username') || '').trim(), password: String(fd.get('password') || ''), phone: String(fd.get('phone') || '').trim(), categories: String(fd.get('categories') || '').split(',').map(x => x.trim()).filter(Boolean), permissions: { news: true, players: true, coaches: true, finance: true } };
+          const body = { role: fd.get('role'), name: String(fd.get('name') || '').trim(), username: String(fd.get('username') || '').trim(), password: String(fd.get('password') || ''), phone: String(fd.get('phone') || '').trim(), categories: String(fd.get('categories') || '').split(',').map(x => x.trim()).filter(Boolean), permissions: { news: fd.has('new_perm_news'), players: fd.has('new_perm_players'), coaches: fd.has('new_perm_coaches'), finance: fd.has('new_perm_finance') } };
           const btn = e.target.querySelector('button[type="submit"]'); if (btn) btn.disabled = true;
           try {
             const res = await fetch(CBN_API_URL + '/admin/users', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + state.session.token }, body: JSON.stringify(body) });

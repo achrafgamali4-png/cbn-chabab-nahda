@@ -1529,7 +1529,9 @@
                   <button type="button" onclick="window.__cbn.setAuthTab('player')" class="py-3 px-3 text-sm font-semibold transition cursor-pointer flex items-center justify-center gap-2 ${state.authTab === 'player' ? 'bg-[var(--card)] text-[var(--primary)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">
                     ${ICONS.players}<span>دخول اللاعبين</span>
                   </button>
-
+                </div>
+                <div class="px-4 py-2 border-b border-[var(--border)] bg-[var(--card)]">
+                  <button type="button" onclick="window.__cbn.setAuthTab('finance')" class="w-full py-2 rounded-lg text-xs font-semibold text-[var(--primary)] hover:bg-[var(--sidebar)] transition cursor-pointer">دخول مسؤول المالية</button>
                 </div>
 
                 <div class="p-5 sm:p-6">
@@ -1588,6 +1590,8 @@
                         </form>
                       </div>
                     `
+                  ) : isFinanceTab ? (
+                    renderFinanceLoginForm()
                   ) : (
                     hasPlayers ? `
                       <form id="player-login-form" class="space-y-3.5">

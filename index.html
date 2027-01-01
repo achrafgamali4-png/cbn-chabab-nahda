@@ -2844,7 +2844,7 @@
       function renderShell() {
         const isCoach = state.session.role === 'coach' || state.session.role === 'president';
         const isFinance = state.session.role === 'finance';
-        const navItems = isFinance ? [{ id: 'finance', label: 'المالية والاشتراكات', subtitle: 'إدارة الإيرادات والمصاريف والاشتراكات', icon: ICONS.finance }] : isCoach ? (state.session.role === 'president' ? [...COACH_NAV, { id: 'admin_users', label: 'إدارة الحسابات', subtitle: 'إدارة حسابات المستخدمين', icon: ICONS.coaches }] : COACH_NAV.filter(n => !['admin_users','finance','coaches','settings'].includes(n.id))) : PLAYER_NAV;
+        const navItems = isFinance ? [{ id: 'finance', label: 'المالية والاشتراكات', subtitle: 'إدارة الإيرادات والمصاريف والاشتراكات', icon: ICONS.finance }] : isCoach ? (state.session.role === 'president' ? COACH_NAV : COACH_NAV.filter(n => !['admin_users','finance','coaches','settings'].includes(n.id))) : PLAYER_NAV;
         const userObj = isCoach ? (state.session.role === 'president' ? { name: state.session.name || 'رئيس النادي', role: 'رئيس النادي' } : getCoach(state.session.id)) : isFinance ? { name: state.session.name || 'مسؤول المالية' } : getPlayer(state.session.id);
         const curMeta = navItems.find(n => n.id === state.activeTab) || navItems[0];
         const primaryNav = navItems.filter(n => n.id === (isCoach ? 'dashboard' : 'p_home'));
@@ -3124,7 +3124,7 @@
           } catch (err) { if (errorEl) { errorEl.textContent = err.message; errorEl.classList.remove('hidden'); } if (btn) btn.disabled = false; }
         });
         document.querySelectorAll('[data-news-edit]').forEach(b => b.addEventListener('click', () => openNewsModal(b.dataset.newsEdit)));
-        document.querySelectorAll('[data-news-delete]').forEach(b => b.addEventListener('click', () => confirmAction('هل تريد حذف هذا الخبر نهائياً؟', () => { state.data.news = (state.data.news || []).filter(n => n.id !== b.dataset.newsDelete); saveData(); toast('تم حذف الخبر'); render(); }, 'حذف الخبر')));
+        document.querySelectorAll('[data-news-delete]').forEach(b => b.addEventListener('click', () => { if (state.session?.role !== 'president') return toast('حذف أخبار النادي مخصص للرئيس فقط', 'error'); confirmAction('هل تريد حذف هذا الخبر نهائياً؟', () => { state.data.news = (state.data.news || []).filter(n => n.id !== b.dataset.newsDelete); saveData(); toast('تم حذف الخبر'); render(); }, 'حذف الخبر'); }));
         bind('ply-search', 'input', e => { state.filters.playerSearch = e.target.value; renderKeepFocus('ply-search'); });
         bind('ply-cat', 'change', e => { state.filters.playerCat = e.target.value; render(); });
         bind('ply-line', 'change', e => { state.filters.playerLine = e.target.value; render(); });

@@ -2719,11 +2719,17 @@
           const latest = myEvals[0];
           return `
             <div class="space-y-4">
-              <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-5 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+              <div class="rounded-2xl overflow-hidden border border-orange-500/50 bg-gradient-to-br from-slate-950 via-slate-900 to-orange-950 text-white">
+                <div class="p-4 flex items-center gap-4 border-b border-orange-400/30">
+                  ${me.photo ? `<img src="${escapeHtml(safeNewsImage(me.photo))}" alt="صورتي" class="w-20 h-24 rounded-xl object-cover border-2 border-orange-400 shadow-lg">` : '<div class="w-20 h-24 rounded-xl bg-slate-800 border-2 border-orange-400 flex items-center justify-center text-3xl">⚽</div>'}
+                  <div class="min-w-0 flex-1"><div class="text-xs text-orange-200">بطاقة الإنجاز الشخصية</div><h2 class="font-black text-xl mt-1">${escapeHtml(me.name)}</h2><div class="text-xs text-slate-300 mt-1">${escapeHtml(me.category)} • ${escapeHtml(me.primaryPos || '—')}</div><div class="text-xs text-orange-200 mt-1">تقييم ${monthLabel(latest.month)}</div></div>
+                  <div class="text-center shrink-0"><div class="text-3xl font-black text-orange-300 num">${calcEvalAvg(latest).toFixed(1)}</div><div class="text-[10px] text-slate-300">من 10</div></div>
+                </div>
+                <div class="p-4 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
                 <div class="space-y-3">
                   <div class="flex items-center justify-between">
-                    <h2 class="font-bold text-base">آخر تقييم: ${monthLabel(latest.month)}</h2>
-                    <span class="text-2xl font-bold num text-[var(--primary)]">${calcEvalAvg(latest).toFixed(1)} / 10</span>
+                    <h2 class="font-bold text-base">مستواك في هذا الشهر</h2>
+                    <span class="text-sm font-bold text-orange-300">${getRatingBadge(calcEvalAvg(latest)).text}</span>
                   </div>
                   <div class="grid grid-cols-2 gap-2 text-xs">
                     ${EVAL_CRITERIA.map(c => `<div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--border)] flex justify-between"><span>${c.label}</span><strong class="num">${latest[c.key]}/10</strong></div>`).join('')}
@@ -2731,9 +2737,11 @@
                   ${latest.strengths ? `<p class="text-xs"><strong class="text-[var(--success)]">نقاط القوة:</strong> ${escapeHtml(latest.strengths)}</p>` : ''}
                   ${latest.improve ? `<p class="text-xs"><strong class="text-[var(--warning)]">للتطوير:</strong> ${escapeHtml(latest.improve)}</p>` : ''}
                   ${latest.note ? `<p class="text-xs"><strong>ملاحظة المدرب:</strong> ${escapeHtml(latest.note)}</p>` : ''}
-                  <button type="button" onclick="window.__cbn.printPlayerReport('${me.id}','${latest.month}')" class="px-3.5 py-2 rounded-lg text-xs font-semibold border border-[var(--border)] inline-flex items-center gap-1.5 cursor-pointer">${ICONS.printer}<span>طباعة تقريري</span></button>
+                  <div class="rounded-xl bg-orange-500/10 border border-orange-400/30 p-3 text-xs text-orange-100">كل نقطة تتقدم فيها تقربك من مستواك القادم. واصل التدريب والانضباط، وركز على هدفك القادم.</div>
+                  <button type="button" onclick="window.__cbn.printPlayerReport('${me.id}','${latest.month}')" class="px-3.5 py-2 rounded-lg text-xs font-semibold border border-orange-400/50 text-orange-100 inline-flex items-center gap-1.5 cursor-pointer">${ICONS.printer}<span>طباعة بطاقة إنجازي</span></button>
                 </div>
                 <div>${renderRadarChart(latest, null, 270)}</div>
+                </div>
               </div>
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-2">
                 <h3 class="font-bold text-sm">سجل التقييمات السابقة</h3>
@@ -2767,15 +2775,12 @@
         const pos = getPos(me.primaryPos);
         return `
           <div class="space-y-4">
-            <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-5 flex flex-wrap items-center justify-between gap-4">
-              <div class="flex items-center gap-4">
-                <div class="w-14 h-14 rounded-2xl flex items-center justify-center font-bold text-xl num badge-primary">#${escapeHtml(me.number || '—')}</div>
-                <div>
-                  <h2 class="text-xl font-bold">${escapeHtml(me.name)}</h2>
-                  <p class="text-xs text-[var(--muted-foreground)]">${escapeHtml(state.data.settings.clubName)} • ${escapeHtml(me.category)} • ${pos ? `${pos.code} (${pos.ar})` : '—'}</p>
-                </div>
+            <div class="rounded-2xl overflow-hidden border border-orange-500/50 bg-gradient-to-br from-slate-950 via-slate-900 to-orange-950 text-white">
+              <div class="p-4 flex flex-wrap items-center gap-4">
+                ${me.photo ? `<img src="${escapeHtml(safeNewsImage(me.photo))}" alt="صورة اللاعب" class="w-24 h-28 rounded-xl object-cover border-2 border-orange-400 shadow-lg">` : '<div class="w-24 h-28 rounded-xl bg-slate-800 border-2 border-orange-400 flex items-center justify-center text-4xl">⚽</div>'}
+                <div class="flex-1 min-w-0"><div class="text-xs text-orange-200">بطاقتي الرياضية • CBN</div><h2 class="text-xl font-black mt-1">${escapeHtml(me.name)}</h2><p class="text-xs text-slate-300 mt-1">${escapeHtml(state.data.settings.clubName)} • ${escapeHtml(me.category)} • ${pos ? `${pos.code} (${pos.ar})` : '—'}</p><div class="text-sm font-bold text-orange-300 mt-2">المعرف: ${escapeHtml(me.serialNumber || '—')} • القميص: #${escapeHtml(me.number || '—')}</div></div>
+                <div class="flex flex-col gap-2"><span class="px-3 py-1 rounded-lg text-xs font-semibold ${me.status === 'نشط' ? 'bg-emerald-700' : 'bg-amber-700'}">${escapeHtml(me.status)}</span><button type="button" onclick="window.__cbn.printPlayerCard('${me.id}')" class="px-3 py-2 rounded-lg text-xs font-bold bg-orange-500 text-slate-950">طباعة بطاقتي</button></div>
               </div>
-              <span class="px-3 py-1 rounded-lg text-xs font-semibold ${me.status === 'نشط' ? 'badge-success' : 'badge-warning'}">${escapeHtml(me.status)}</span>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4 text-center"><div class="text-xs text-[var(--muted-foreground)]">المباريات</div><div class="text-2xl font-bold num mt-1">${ms.apps}</div></div>

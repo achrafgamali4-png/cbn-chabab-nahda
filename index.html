@@ -1000,22 +1000,6 @@
         return true;
       }
 
-      function readLocalStorageBest() {
-        let primary = null, backup = null;
-        if (!storageState.localOk) return null;
-        try {
-          const raw = window.localStorage.getItem(STORAGE_KEY);
-          if (raw) primary = normalizeData(JSON.parse(raw));
-        } catch (e) {
-          storageState.error = String(e?.message || 'read error');
-        }
-        try {
-          const braw = window.localStorage.getItem(STORAGE_KEY_BAK);
-          if (braw) backup = normalizeData(JSON.parse(braw));
-        } catch (_) {}
-        if (primary && backup) return isCandidateNewer(backup, primary) ? backup : primary;
-        return primary || backup || null;
-      }
 
       async function loadAll() {
         storageState.localOk = probeLocalStorage();
@@ -1065,7 +1049,7 @@
         }).catch(() => {});
         refreshSnapshotsList().finally(() => {
           requestPersistentStorage(false);
-          initLinkedFileHandle();
+          // No automatic local-file restore: D1 is the only source for club data.
         });
       }
 

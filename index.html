@@ -1499,15 +1499,14 @@
               <!-- Login Card -->
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-lg overflow-hidden">
                 <!-- Role Switcher Tabs -->
-                <div class="grid grid-cols-4 border-b border-[var(--border)] bg-[var(--sidebar)]">
+                <div class="grid grid-cols-2 border-b border-[var(--border)] bg-[var(--sidebar)]">
                   <button type="button" onclick="window.__cbn.setAuthTab('coach')" class="py-3 px-3 text-sm font-semibold transition cursor-pointer flex items-center justify-center gap-2 ${isCoachTab ? 'bg-[var(--card)] text-[var(--primary)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">
                     ${ICONS.coaches}<span>دخول المدربين</span>
                   </button>
                   <button type="button" onclick="window.__cbn.setAuthTab('player')" class="py-3 px-3 text-sm font-semibold transition cursor-pointer flex items-center justify-center gap-2 ${state.authTab === 'player' ? 'bg-[var(--card)] text-[var(--primary)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">
                     ${ICONS.players}<span>دخول اللاعبين</span>
                   </button>
-                  <button type="button" onclick="window.__cbn.setAuthTab('president')" class="py-3 px-2 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1 ${isPresidentTab ? 'bg-[var(--card)] text-[var(--primary)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}"><span>دخول الرئيس</span></button>
-                  <button type="button" onclick="window.__cbn.setAuthTab('finance')" class="py-3 px-2 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1 ${isFinanceTab ? 'bg-[var(--card)] text-[var(--primary)] border-b-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}"><span>المالية</span></button>
+
                 </div>
 
                 <div class="p-5 sm:p-6">
@@ -1566,7 +1565,7 @@
                         </form>
                       </div>
                     `
-                  ) : isPresidentTab ? renderPresidentLoginForm() : isFinanceTab ? renderFinanceLoginForm() : (
+                  ) : (
                     hasPlayers ? `
                       <form id="player-login-form" class="space-y-3.5">
                         <div class="p-3 rounded-xl badge-muted text-xs leading-relaxed">
@@ -3013,13 +3012,19 @@
           const fd = new FormData(e.target);
           const submit = e.target.querySelector('button[type="submit"]'); if (submit) submit.disabled = true;
           try {
-            const response = await fetch(CBN_API_URL + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: 'coach', identity: fd.get('username'), password: fd.get('password') }) });
-            const result = await response.json();
-            if (!response.ok || !result.token || !result.user) throw new Error(result.error || 'تعذر تسجيل الدخول');
-            state.session = { role: 'coach', id: result.user.id, token: result.token, expiresAt: result.expiresAt };
+            const credentials = { identity: fd.get('username'), password: fd.get('password') };
+            let response = await fetch(CBN_API_URL + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...credentials, role: 'president' }) });
+            let result = await response.json();
+            let loginRole = 'president';
+            if (response.status === 401 || response.status === 404) {
+              response = await fetch(CBN_API_URL + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...credentials, role: 'coach' }) });
+              result = await response.json(); loginRole = 'coach';
+            }
+            if (!response.ok || !result.token || !result.user) throw new Error(result.error || 'بيانات الدخول غير صحيحة');
+            state.session = { role: loginRole, id: result.user.id, name: result.user.name, token: result.token, expiresAt: result.expiresAt };
             state.activeTab = 'dashboard'; saveSession();
             const remote = await fetch(CBN_API_URL + '/data', { cache: 'no-store', headers: { 'Authorization': 'Bearer ' + result.token } });
-            if (!remote.ok) throw new Error('تعذر تحميل بيانات النادي');
+            if (!remote.ok) throw new Error('تم التحقق من الحساب لكن تعذر تحميل بيانات النادي (' + remote.status + ')');
             const cloud = await remote.json(); state.data = normalizeData(cloud.data) || state.data; lastCloudUpdatedAt = Number(cloud.updatedAt || 0);
             persistAllBrowserLayers(false); toast('أهلاً بك، ' + (result.user.name || '')); render();
           } catch (error) { state.session = null; saveSession(); showAuthError(error.message || 'بيانات الدخول غير صحيحة.'); if (submit) submit.disabled = false; }

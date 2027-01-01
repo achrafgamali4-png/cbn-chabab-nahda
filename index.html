@@ -3158,7 +3158,7 @@
                 <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">تاريخ الميلاد</label><input name="dob" type="date" class="field num" value="${escapeHtml(p.dob)}" ${!id ? "required" : ""} /></div>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">ولي الأمر</label><select name="parentId" class="field" ${!id ? "required" : ""}><option value="">— غير مرتبط —</option>${state.data.parents.map(par => `<option value="${par.id}" ${p.parentId === par.id ? 'selected' : ''}>${escapeHtml(par.name)}</option>`).join('')}</select></div>
+                <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">ولي الأمر</label><select name="parentId" class="field"><option value="">— غير مرتبط —</option>${state.data.parents.map(par => `<option value="${par.id}" ${p.parentId === par.id ? 'selected' : ''}>${escapeHtml(par.name)}</option>`).join('')}</select></div>
                 <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">الاشتراك الشهري</label><input name="monthlyFee" type="number" min="0" class="field num" value="${escapeHtml(p.monthlyFee)}" /></div>
                 <div><label class="block text-xs text-[var(--muted-foreground)] mb-1">رقم الرخصة / الفحص</label><input name="licenseNo" class="field num" value="${escapeHtml(p.licenseNo)}" /></div>
               </div>

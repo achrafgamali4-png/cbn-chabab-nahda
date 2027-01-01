@@ -2860,6 +2860,8 @@
       function renderShell() {
         const isCoach = state.session.role === 'coach' || state.session.role === 'president';
         const navItems = isCoach ? (state.session.role === 'president' ? COACH_NAV : COACH_NAV.filter(n => !['admin_users','finance','coaches','settings'].includes(n.id))) : PLAYER_NAV;
+        const allowedTabIds = new Set(navItems.map(item => item.id));
+        if (!allowedTabIds.has(state.activeTab)) state.activeTab = isCoach ? 'dashboard' : 'p_home';
         const userObj = isCoach ? (state.session.role === 'president' ? { name: state.session.name || 'رئيس النادي', role: 'رئيس النادي' } : getCoach(state.session.id)) : getPlayer(state.session.id);
         const curMeta = navItems.find(n => n.id === state.activeTab) || navItems[0] || { label: 'بوابة اللاعبين', subtitle: 'خدمات اللاعب', icon: '⚽' };
         const primaryNav = navItems.filter(n => n.id === (isCoach ? 'dashboard' : 'p_home'));
@@ -4016,7 +4018,15 @@
         closeModal,
         setAuthTab(t) { state.authTab = t; saveUiState(); render(); },
         goTab(t) {
-          if (t === 'settings' && state.session?.role !== 'president') { toast('قسم الإعدادات والنسخ مخصص لرئيس النادي فقط', 'warning'); return; }
+          const role = state.session?.role;
+          const allowed = role === 'president'
+            ? COACH_NAV.map(item => item.id)
+            : role === 'coach'
+              ? COACH_NAV.filter(item => !['admin_users','finance','coaches','settings'].includes(item.id)).map(item => item.id)
+              : role === 'player'
+                ? PLAYER_NAV.map(item => item.id)
+                : [];
+          if (!allowed.includes(t)) { toast('لا تملك صلاحية الوصول إلى هذا القسم', 'warning'); return; }
           state.activeTab = t; saveUiState(); render();
         },
         logout() { const token = state.session?.token; if (token) fetch(CBN_API_URL + '/auth/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token } }).catch(() => {}); state.session = null; state.data = normalizeData(buildEmptyData()); saveSession(); render(); },

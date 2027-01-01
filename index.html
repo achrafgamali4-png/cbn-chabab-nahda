@@ -2462,6 +2462,14 @@
                   ${renderSaveStatusPill(true)}
                 </div>
                 <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">يُحفظ كل تعديل تلقائياً داخل متصفحك عبر 3 طبقات حماية (<code>localStorage</code> مع نسخة ظل + <code>IndexedDB</code> + نقاط استعادة دورية). يمكنك أيضاً تنزيل نسخة JSON لنقلها لأي جهاز.</p>
+                <div class="rounded-xl border border-[var(--primary)]/35 bg-[var(--background)] p-3 space-y-2">
+                  <div class="font-bold text-xs">النسخ السحابي المحمي</div>
+                  <p class="text-[11px] text-[var(--muted-foreground)]">ينشئ النظام نسخة سحابية تلقائية كل يوم الساعة 04:00 صباحاً بتوقيت المغرب، ويحتفظ بالنسخ لمدة 45 يوماً. يمكنك إنشاء نسخة فوراً أو استعادة أحدث نسخة مع حفظ نسخة أمان قبل الاستعادة.</p>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button type="button" onclick="window.__cbn.createCloudBackup()" class="py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">إنشاء نسخة سحابية الآن</button>
+                    <button type="button" onclick="window.__cbn.restoreLatestCloudBackup()" class="py-2 rounded-lg text-xs font-semibold border border-[var(--border)] cursor-pointer">استعادة أحدث نسخة سحابية</button>
+                  </div>
+                </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button type="button" onclick="window.__cbn.exportJSON()" class="py-2.5 rounded-xl text-xs font-semibold border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">تحميل نسخة JSON</button>
                   <label class="py-2.5 rounded-xl text-xs font-semibold border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer text-center">استيراد JSON<input type="file" id="import-json" accept=".json" class="hidden" /></label>
@@ -4123,6 +4131,47 @@
           await refreshSnapshotsList();
           toast('تم حذف نقطة الاستعادة');
           render();
+        },
+        async createCloudBackup() {
+          if (state.session?.role !== 'president') return toast('النسخ السحابي مخصص للرئيس فقط', 'error');
+          try {
+            const response = await fetch(CBN_API_URL + '/backup/create', { method: 'POST', headers: { 'Authorization': 'Bearer ' + state.session.token } });
+            const result = await response.json();
+            if (!response.ok || !result.ok) throw new Error(result.error || 'backup failed');
+            toast('تم إنشاء النسخة السحابية بنجاح ✓');
+            render();
+          } catch (_) { toast('تعذر إنشاء النسخة السحابية. تحقق من الاتصال ثم أعد المحاولة.', 'error'); }
+        },
+        async restoreLatestCloudBackup() {
+          if (state.session?.role !== 'president') return toast('استعادة النسخ مخصصة للرئيس فقط', 'error');
+          try {
+            const headers = { 'Authorization': 'Bearer ' + state.session.token };
+            const listResponse = await fetch(CBN_API_URL + '/backup/list', { cache: 'no-store', headers });
+            const listed = await listResponse.json();
+            if (!listResponse.ok) throw new Error(listed.error || 'list failed');
+            const latest = listed.backups?.[0];
+            if (!latest) return toast('لا توجد نسخة سحابية محفوظة بعد.', 'warning');
+            confirmAction('استعادة النسخة السحابية بتاريخ ' + fmtDateTimeLabel(latest.createdAt) + '؟ سيتم حفظ نسخة أمان من البيانات الحالية أولاً، وسيُطلب من المدربين واللاعبين تسجيل الدخول مجدداً.', async () => {
+              try {
+                const response = await fetch(CBN_API_URL + '/backup/restore', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ key: latest.key }) });
+                const result = await response.json();
+                if (!response.ok || !result.ok) throw new Error(result.error || 'restore failed');
+                const dataResponse = await fetch(CBN_API_URL + '/data', { cache: 'no-store', headers });
+                if (!dataResponse.ok) throw new Error('reload failed');
+                const cloud = await dataResponse.json();
+                const restored = normalizeData(cloud.data);
+                if (!restored) throw new Error('invalid restored data');
+                state.data = restored;
+                lastCloudUpdatedAt = Number(cloud.updatedAt || Date.now());
+                storageState.dirty = false;
+                storageState.lastRestoredFrom = 'النسخة السحابية المحفوظة';
+                storageState.lastSavedAt = nowTimeLabel(lastCloudUpdatedAt);
+                validateAndBindSession();
+                render();
+                toast('تمت استعادة النسخة السحابية بنجاح ✓');
+              } catch (_) { toast('فشلت الاستعادة أو إعادة تحميل البيانات. تحقق من الاتصال.', 'error'); }
+            }, 'استعادة النسخة السحابية');
+          } catch (_) { toast('تعذر جلب النسخ السحابية. تحقق من الاتصال.', 'error'); }
         },
         exportJSON() {
           if (state.session?.role !== 'president') return toast('تصدير النسخة الاحتياطية مخصص للرئيس فقط', 'error');

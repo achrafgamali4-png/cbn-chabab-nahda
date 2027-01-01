@@ -617,7 +617,7 @@
           ...base,
           ...raw,
           settings: { ...base.settings, ...(raw.settings || {}) },
-          coaches: (Array.isArray(raw.coaches) ? raw.coaches : []).map(c => ({ ...c, role: c.role === 'رئيس النادي' ? 'مدرب رئيسي / مدير فني' : c.role, isPresident: false })), 
+          coaches: (Array.isArray(raw.coaches) ? raw.coaches : []).map(c => { const { isPresident, ...coach } = c; return { ...coach, role: coach.role === 'رئيس النادي' ? 'مدرب رئيسي / مدير فني' : coach.role }; }), 
           parents: Array.isArray(raw.parents) ? raw.parents : [],
           players: Array.isArray(raw.players) ? raw.players : [],
           trainings: Array.isArray(raw.trainings) ? raw.trainings : [],

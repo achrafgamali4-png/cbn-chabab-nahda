@@ -1619,7 +1619,7 @@
         return `
           <div class="space-y-5">
             <!-- KPI Row -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4">
                 <div class="text-xs text-[var(--muted-foreground)]">صافي الخزينة</div>
                 <div class="text-2xl font-bold num mt-1">${fmtMoney(net)}</div>
@@ -2246,7 +2246,7 @@
         const activePlayers = state.data.players.filter(p => p.status !== 'متوقف');
         const totalInc = state.data.transactions.filter(t => t.type === 'income').reduce((s, t) => s + Number(t.amount || 0), 0);
         const totalExp = state.data.transactions.filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0);
-        const monthDue = activePlayers.reduce((s, p) => s + Number(p.monthlyFee || 0), 0);
+        const monthDue = activePlayers.reduce((s, p) => s + (getSubRecord(m, p.id).status === 'exempt' ? 0 : Number(p.monthlyFee || 0)), 0);
         const monthPaid = activePlayers.reduce((s, p) => s + Number(getSubRecord(m, p.id).paidAmount || 0), 0);
         const monthOutstanding = Math.max(0, monthDue - monthPaid);
         const mInc = state.data.transactions.filter(t => t.type === 'income' && t.date.startsWith(m)).reduce((s, t) => s + Number(t.amount || 0), 0);
@@ -2257,7 +2257,7 @@
 
         return `
           <div class="space-y-4">
-            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-3.5">
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="text-xs text-[var(--muted-foreground)]">الرصيد الصافي</div><div class="text-2xl font-bold num mt-1">${fmtMoney(totalInc - totalExp)}</div></div>
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="text-xs text-[var(--muted-foreground)]">إيرادات ${monthLabel(m)}</div><div class="text-2xl font-bold num mt-1 text-[var(--success)]">${fmtMoney(mInc)}</div></div>
               <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="text-xs text-[var(--muted-foreground)]">مصاريف ${monthLabel(m)}</div><div class="text-2xl font-bold num mt-1 text-[var(--error)]">${fmtMoney(mExp)}</div></div>

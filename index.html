@@ -2398,16 +2398,50 @@
       }
 
       function renderComplaints() {
-        const me = getCoach(state.session.id);
-        const rows = (state.data.complaints || []).filter(c => c.coachId === me?.id).sort((a,b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-        return `<div class="space-y-3"><div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><h2 class="font-bold text-base">الشكاوى الموجهة إليك</h2><p class="text-xs text-[var(--muted-foreground)] mt-1">هذه الشكاوى لا تظهر إلا للمدرب المسؤول عنها.</p></div>${rows.length ? rows.map(c => `<article class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-2"><div class="flex flex-wrap justify-between gap-2"><strong>${escapeHtml(c.playerName || 'لاعب')}</strong><span class="text-xs badge-muted px-2 py-0.5 rounded">${escapeHtml(c.category || '')} • ${escapeHtml(c.createdAt || '')}</span></div><p class="text-sm whitespace-pre-wrap">${escapeHtml(c.message)}</p><div class="flex items-center justify-between gap-2"><span class="text-xs ${c.status === 'تمت المعالجة' ? 'text-[var(--success)]' : 'text-[var(--warning)]'}">${escapeHtml(c.status || 'جديدة')}</span>${c.status !== 'تمت المعالجة' ? `<button type="button" onclick="window.__cbn.resolveComplaint('${c.id}')" class="px-3 py-1.5 rounded-lg text-xs border border-[var(--border)]">تحديد كتمت المعالجة</button>` : ''}</div></article>`).join('') : '<div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted-foreground)]">لا توجد شكاوى جديدة موجهة إليك.</div>'}</div>`;
+        const isPresident = state.session?.role === 'president';
+        const me = isPresident ? null : getCoach(state.session.id);
+        const rows = (state.data.complaints || [])
+          .filter(c => isPresident || c.coachId === me?.id)
+          .sort((a,b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+        const pending = rows.filter(c => c.status !== 'تمت المعالجة').length;
+        return `<div class="space-y-3">
+          <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4">
+            <h2 class="font-bold text-base">${isPresident ? 'سجل جميع شكاوى اللاعبين' : 'الشكاوى الموجهة إليك'}</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">${isPresident ? 'يمكنك الاطلاع على كل الشكاوى ومعرفة المدرب الذي وُجهت إليه كل شكوى.' : 'هذه الشكاوى لا تظهر إلا للمدرب المسؤول عنها.'}</p>
+            <div class="flex flex-wrap gap-4 mt-3 text-sm"><span>إجمالي الشكاوى: <strong class="num">${rows.length}</strong></span><span>قيد المتابعة: <strong class="num text-[var(--warning)]">${pending}</strong></span><span>تمت معالجتها: <strong class="num text-[var(--success)]">${rows.length-pending}</strong></span></div>
+          </div>
+          ${rows.length ? rows.map(c => {
+            const target = (state.data.coaches || []).find(x => x.id === c.coachId);
+            return `<article class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-2">
+              <div class="flex flex-wrap justify-between gap-2"><strong>${escapeHtml(c.playerName || 'لاعب')}</strong><span class="text-xs badge-muted px-2 py-0.5 rounded">${escapeHtml(c.category || '')} • ${escapeHtml(c.createdAt || '')}</span></div>
+              ${isPresident ? `<div class="rounded-lg bg-[var(--background)] border border-[var(--border)] px-3 py-2 text-xs">موجهة إلى: <strong>${escapeHtml(target?.name || c.coachName || 'مدرب غير محدد')}</strong></div>` : ''}
+              <p class="text-sm whitespace-pre-wrap">${escapeHtml(c.message || '')}</p>
+              <div class="flex items-center justify-between gap-2"><span class="text-xs ${c.status === 'تمت المعالجة' ? 'text-[var(--success)]' : 'text-[var(--warning)]'}">${escapeHtml(c.status || 'جديدة')}</span>${!isPresident && c.status !== 'تمت المعالجة' ? `<button type="button" onclick="window.__cbn.resolveComplaint('${c.id}')" class="px-3 py-1.5 rounded-lg text-xs border border-[var(--border)]">تحديد كتمت المعالجة</button>` : ''}</div>
+            </article>`;
+          }).join('') : '<div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted-foreground)]">لا توجد شكاوى مسجلة.</div>'}
+        </div>`;
       }
 
       function renderCoachRatings() {
-        const allAccess = (state.data.coaches || []).findIndex(c => c.id === state.session.id) === 0;
-        const rows = (state.data.coachRatings || []).filter(r => allAccess || r.coachId === state.session.id).sort((a,b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-        const average = rows.length ? rows.reduce((s,r) => s + Number(r.stars || 0),0) / rows.length : 0;
-        return `<div class="space-y-4"><div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><h2 class="font-bold text-base">${allAccess ? 'جميع تقييمات المدربين' : 'تقييماتك الخاصة'}</h2><div class="text-sm mt-2">عدد التقييمات: <strong class="num">${rows.length}</strong> • المعدل: <strong class="num text-[var(--primary)]">${average.toFixed(1)} / 5 ★</strong></div><p class="text-xs text-[var(--muted-foreground)] mt-1">${allAccess ? 'أنت أول مدرب في قائمة النادي، لذلك يمكنك الاطلاع على جميع التقييمات.' : 'يمكنك الاطلاع على تقييمات اللاعبين لك فقط.'}</p></div>${rows.length ? rows.map(r => `<article class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="flex flex-wrap justify-between gap-2"><strong>${escapeHtml(r.coachName || '')}</strong><span class="text-amber-500 text-lg">${'★'.repeat(Math.max(0,Math.min(5,Number(r.stars || 0))))}${'☆'.repeat(5-Math.max(0,Math.min(5,Number(r.stars || 0))))}</span></div><div class="text-xs text-[var(--muted-foreground)] mt-1">اللاعب: ${escapeHtml(r.playerName || '—')} • ${escapeHtml(r.createdAt || '')}</div><p class="text-sm mt-2">${escapeHtml(r.note || 'لا توجد ملاحظة')}</p></article>`).join('') : '<div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted-foreground)]">لم تصل تقييمات بعد.</div>'}</div>`;
+        const allAccess = state.session?.role === 'president';
+        const rows = (state.data.coachRatings || [])
+          .filter(r => allAccess || r.coachId === state.session.id)
+          .sort((a,b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+        const average = rows.length ? rows.reduce((sum,r) => sum + Number(r.stars || 0),0) / rows.length : 0;
+        const coachSummaries = allAccess ? (state.data.coaches || []).map(c => {
+          const own = rows.filter(r => r.coachId === c.id);
+          const avg = own.length ? own.reduce((sum,r) => sum + Number(r.stars || 0),0) / own.length : 0;
+          return { coach:c, count:own.length, average:avg };
+        }) : [];
+        return `<div class="space-y-4">
+          <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4">
+            <h2 class="font-bold text-base">${allAccess ? 'تقييمات جميع المدربين' : 'تقييماتك الخاصة'}</h2>
+            <div class="text-sm mt-2">عدد التقييمات: <strong class="num">${rows.length}</strong> • المعدل العام: <strong class="num text-[var(--primary)]">${average.toFixed(1)} / 5 ★</strong></div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">${allAccess ? 'هذه التقييمات مرئية لرئيس النادي فقط على مستوى جميع المدربين.' : 'يمكنك الاطلاع على تقييمات اللاعبين لك فقط.'}</p>
+          </div>
+          ${allAccess && coachSummaries.length ? `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">${coachSummaries.map(x => `<div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="font-bold">${escapeHtml(x.coach.name || 'مدرب')}</div><div class="text-amber-500 text-lg mt-1">${'★'.repeat(Math.round(x.average))}${'☆'.repeat(5-Math.round(x.average))}</div><div class="text-sm mt-1"><strong class="num">${x.average.toFixed(1)} / 5</strong> • <span class="text-[var(--muted-foreground)] num">${x.count} تقييم</span></div></div>`).join('')}</div>` : ''}
+          ${rows.length ? rows.map(r => `<article class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4"><div class="flex flex-wrap justify-between gap-2"><strong>${escapeHtml(r.coachName || (state.data.coaches || []).find(c => c.id === r.coachId)?.name || 'مدرب')}</strong><span class="text-amber-500 text-lg">${'★'.repeat(Math.max(0,Math.min(5,Number(r.stars || 0))))}${'☆'.repeat(5-Math.max(0,Math.min(5,Number(r.stars || 0))))}</span></div><div class="text-xs text-[var(--muted-foreground)] mt-1">${allAccess ? 'اللاعب: ' + escapeHtml(r.playerName || '—') + ' • ' : ''}${escapeHtml(r.createdAt || '')}</div><p class="text-sm mt-2">${escapeHtml(r.note || 'لا توجد ملاحظة')}</p></article>`).join('') : '<div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-8 text-center text-sm text-[var(--muted-foreground)]">لم تصل تقييمات بعد.</div>'}
+        </div>`;
       }
 
       // EQUIPMENT & INJURIES

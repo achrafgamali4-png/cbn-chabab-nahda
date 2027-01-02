@@ -3414,8 +3414,9 @@
           '<h1 class="name">' + esc(c.name) + '</h1><div class="role">' + esc(c.role) + '</div></div><div class="details">' +
           '<div class="item"><span class="label">رقم الرخصة</span>' + esc(c.license) + '</div><div class="item"><span class="label">الهاتف</span>' + esc(c.phone) + '</div>' +
           '<div class="item"><span class="label">الفئات المكلف بها</span>' + esc((c.categories || []).join('، ') || 'كل الفئات') + '</div><div class="item"><span class="label">تاريخ الانضمام</span>' + esc(c.joinDate) + '</div>' +
-          '<div class="item"><span class="label">الحالة</span>' + esc(c.status) + '</div></div><div class="foot">شباب النهضة CBN • بطاقة رسمية خاصة بالطاقم التقني</div></div><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),350));<\/script></body></html>';
+          '<div class="item"><span class="label">الحالة</span>' + esc(c.status) + '</div></div><div class="foot">شباب النهضة CBN • بطاقة رسمية خاصة بالطاقم التقني</div></div></body></html>';
         w.document.open(); w.document.write(html); w.document.close();
+        setTimeout(() => { try { w.focus(); w.print(); } catch (_) {} }, 500);
       }
 
       function openParentModal(id = null) {

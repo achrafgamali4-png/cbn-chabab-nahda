@@ -1607,22 +1607,9 @@
                     <button type="button" onclick="window.__cbn.reauthorizeLocalFile()" class="px-3 py-1.5 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer shrink-0">إعادة التفعيل</button>
                   </div>
                 ` : ''}
-                ${(!storageState.localOk && !storageState.idbOk) ? `
-                  <div class="rounded-xl border p-3 text-xs leading-relaxed" style="background:color-mix(in srgb, var(--warning) 12%, var(--card)); border-color:color-mix(in srgb, var(--warning) 40%, transparent);">
-                    <strong>تنبيه الذاكرة:</strong> نافذة المعاينة الحالية تمنع الحفظ الدائم في المتصفح (<code>localStorage</code> / <code>IndexedDB</code>)، لذلك قد تُمسح البيانات بعد إغلاقها. افتح ملف HTML مباشرة في <strong>Chrome / Edge / Safari</strong> أو استخدم <strong>حفظ / استيراد نسخة JSON</strong>.
-                  </div>
-                ` : ''}
-                <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[var(--muted-foreground)]">
+                <div class="flex items-center justify-between gap-2 px-1 text-xs text-[var(--muted-foreground)]">
                   ${renderSaveStatusPill(true)}
-                  <div class="flex items-center gap-3">
-                    ${storageState.fsSupported && !storageState.fileHandle ? `
-                      <button type="button" onclick="window.__cbn.linkExistingLocalFile()" class="text-[var(--primary)] font-semibold hover:underline cursor-pointer">فتح وربط ملف</button>
-                    ` : ''}
-                    <label class="text-[var(--primary)] font-semibold hover:underline cursor-pointer">
-                      <span>استيراد نسخة JSON</span>
-                      <input type="file" id="auth-import-json" accept=".json" class="hidden" />
-                    </label>
-                  </div>
+                </div>
                 </div>
               </div>
             </div>
@@ -3131,24 +3118,6 @@
           } catch (error) { state.session = null; saveSession(); showAuthError(error.message || 'بيانات الدخول غير صحيحة.'); if (submit) submit.disabled = false; }
         });
 
-        document.getElementById('auth-import-json')?.addEventListener('change', e => {
-          const f = e.target.files?.[0];
-          if (!f) return;
-          const r = new FileReader();
-          r.onload = async () => {
-            try {
-              const parsed = normalizeData(JSON.parse(String(r.result)));
-              if (!parsed) throw new Error();
-              if (hasAnyRecords() || hasCustomSettings()) await createSnapshot('نسخة أمان قبل الاستيراد', 'pre-import');
-              state.data = parsed;
-              saveData({ forceSnapshot: true, snapshotLabel: `استيراد: ${f.name}` });
-              if (!validateAndBindSession()) saveSession();
-              toast('تم استيراد النسخة الاحتياطية وحفظها تلقائياً ✓');
-              render();
-            } catch { toast('ملف JSON غير صالح', 'error'); }
-          };
-          r.readAsText(f);
-        });
       }
 
       function bindViewEvents() {
